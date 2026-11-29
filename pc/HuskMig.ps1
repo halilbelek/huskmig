@@ -632,38 +632,160 @@ function Ny-Label([string]$tekst, [int]$x, [int]$y, [int]$b = 496) {
     return $l
 }
 
+function Dlg-Knap([string]$tekst, [int]$w, [int]$h) {
+    $b = New-Object Windows.Forms.Button
+    $b.Text = $tekst; $b.Size = New-Object Drawing.Size($w, $h); $b.Margin = New-Object Windows.Forms.Padding(0, 0, 6, 6)
+    $b.FlatStyle = 'Flat'; $b.FlatAppearance.BorderSize = 1; $b.FlatAppearance.BorderColor = $script:C.kant
+    $b.BackColor = $script:C.flade2; $b.ForeColor = $script:C.tekst; $b.Cursor = [Windows.Forms.Cursors]::Hand
+    $b.FlatAppearance.MouseOverBackColor = $script:C.kant
+    return $b
+}
+function Dlg-Marker($b, [bool]$valgt, $farve) {
+    if ($valgt) { $b.BackColor = $farve; $b.ForeColor = $script:C.bg; $b.FlatAppearance.BorderColor = $farve; $b.FlatAppearance.MouseOverBackColor = $farve }
+    else { $b.BackColor = $script:C.flade2; $b.ForeColor = $script:C.tekst; $b.FlatAppearance.BorderColor = $script:C.kant; $b.FlatAppearance.MouseOverBackColor = $script:C.kant }
+}
+$script:DagNavn = @('Søn', 'Man', 'Tir', 'Ons', 'Tor', 'Fre', 'Lør')
+function Dlg-Opdater($st) {
+    $t = $st.tid
+    foreach ($b in $st.dage) { Dlg-Marker $b ($b.Tag.dato.Date -eq $t.Date) $script:C.cyan }
+    foreach ($b in $st.tider) { Dlg-Marker $b ($b.Tag.t -eq $t.TimeOfDay) $script:C.violet }
+    $dagTekst = $t.ToString('dddd d. MMMM', $Dk)
+    $dage = ($t.Date - (Get-Date).Date).Days
+    if ($dage -eq 0) { $dagTekst = 'I dag, ' + $t.ToString('d. MMMM', $Dk) } elseif ($dage -eq 1) { $dagTekst = 'I morgen, ' + $t.ToString('d. MMMM', $Dk) }
+    $dagTekst = $dagTekst.Substring(0, 1).ToUpper() + $dagTekst.Substring(1)
+    $st.dag.Text = $dagTekst
+    $st.klok.Text = $t.ToString('HH:mm', $Inv)
+    if ($t -le (Get-Date)) { $st.rel.Text = 'ligger i fortiden'; $st.rel.ForeColor = $script:C.roed }
+    else { $st.rel.Text = (Relativ $t); $st.rel.ForeColor = $script:C.svag }
+    Dlg-Marker $st.vigKnap $st.vigtig $script:C.roed
+}
+
 function Vis-Dialog($o, [bool]$nyt) {
     # kun én dialog ad gangen (genvejen kan trykkes igen, mens en dialog er åben)
     if ($script:IDialog -ne $null -and -not $script:IDialog.IsDisposed) { $script:IDialog.Activate(); return $false }
+    $B = 620
     $f = New-Object Windows.Forms.Form
     $script:IDialog = $f
-    if ($nyt) { $f.Text = "$AppNavn - ny påmindelse" } else { $f.Text = "$AppNavn - ret påmindelse" }
-    $f.FormBorderStyle = 'FixedDialog'; $f.MaximizeBox = $false; $f.MinimizeBox = $false
-    $f.StartPosition = 'CenterScreen'; $f.TopMost = $true; $f.Font = $script:Skrift
-    $f.ShowInTaskbar = $true; $f.Icon = $script:AppIkon
+    $f.Text = $AppNavn
+    $f.FormBorderStyle = 'FixedSingle'; $f.MaximizeBox = $false; $f.MinimizeBox = $false
+    $f.StartPosition = 'CenterScreen'; $f.TopMost = $true; $f.Font = New-Object Drawing.Font('Segoe UI', 9.5)
+    $f.ShowInTaskbar = $true; $f.Icon = $script:AppIkon; $f.KeyPreview = $true
     Moerk-Form $f
-    $y = 12
+    $f.Add_HandleCreated({ param($s, $e) [HuskMigGenvej]::Runde($s.Handle) })
 
-    $f.Controls.Add((Ny-Label 'Hvad skal du huskes på?' 12 $y)); $y += 20
-    $tTitel = New-Object Windows.Forms.TextBox
-    $tTitel.SetBounds(12, $y, 496, 24); $tTitel.Text = $o.titel; $tTitel.Font = $script:SkriftFed; Moerk-Felt $tTitel
-    $f.Controls.Add($tTitel); $y += 30
+    $st = @{ tid = (Til-Dato $o.tidspunkt); vigtig = [bool]$o.vigtig; dage = @(); tider = @() }
+    $st.tid = $st.tid.AddSeconds(-$st.tid.Second)
+
+    # farvebånd + overskrift
+    $baand = New-Object Windows.Forms.Panel; $baand.SetBounds(0, 0, $B, 4); $baand.BackColor = $script:C.cyan; $f.Controls.Add($baand)
+    $over = New-Object Windows.Forms.Label
+    $over.Text = $(if ($nyt) { '🔔  Ny påmindelse' } else { '✏️  Ret påmindelse' })
+    $over.Font = New-Object Drawing.Font('Segoe UI Semibold', 14); $over.ForeColor = $script:C.tekst
+    $over.SetBounds(20, 16, 400, 30); $f.Controls.Add($over)
+    $y = 54
 
     $info = ''
-    if ($o.type -eq 'aftale' -and $o.aftaleStart) { $info = 'Aftale: ' + (Vis-Tid (Til-Dato $o.aftaleStart)); if ($o.fra) { $info += '   Sted: ' + $o.fra } }
-    elseif ($o.fra) { $info = (Type-Navn $o.type) + ' - ' + $(if ($o.fra -like 'Til:*') { $o.fra } else { 'Fra: ' + $o.fra }) }
-    if ($o.entryId) { $info += '   (knyttet til Outlook)' }
-    elseif ([string]$o.link -match '^https?://') { $info += '   🔗 link vedhæftet' }
-    if ($info) { $li = Ny-Label $info 12 $y; $li.ForeColor = $script:C.violet; $f.Controls.Add($li); $y += 24 }
+    if ($o.type -eq 'aftale' -and $o.aftaleStart) { $info = '📅 Aftale ' + (Vis-Tid (Til-Dato $o.aftaleStart)); if ($o.fra) { $info += '   ·   ' + $o.fra } }
+    elseif ($o.fra) { $info = $(if ($o.fra -like 'Til:*') { '⏳ ' + $o.fra } else { (Ikon-For $o) + '  ' + $o.fra }) }
+    if ($o.entryId) { $info += '   ·   knyttet til Outlook' } elseif ([string]$o.link -match '^https?://') { $info += '   ·   🔗 link vedhæftet' }
+    if ($info) {
+        $li = New-Object Windows.Forms.Label; $li.Text = $info; $li.ForeColor = $script:C.violet; $li.SetBounds(20, $y, $B - 40, 20); $li.AutoEllipsis = $true
+        $f.Controls.Add($li); $y += 26
+    }
 
-    $f.Controls.Add((Ny-Label 'Note (valgfri)' 12 $y)); $y += 20
+    $tTitel = New-Object Windows.Forms.TextBox
+    $tTitel.Font = New-Object Drawing.Font('Segoe UI', 12.5); $tTitel.SetBounds(20, $y, $B - 40, 32); $tTitel.Text = $o.titel
+    Moerk-Felt $tTitel; $f.Controls.Add($tTitel); $y += 40
+
     $tNote = New-Object Windows.Forms.TextBox
     $tNote.Multiline = $true; $tNote.AcceptsReturn = $true; $tNote.ScrollBars = 'Vertical'
-    $tNote.SetBounds(12, $y, 496, 64); $tNote.Text = $o.note; Moerk-Felt $tNote
-    $f.Controls.Add($tNote); $y += 70
+    $tNote.SetBounds(20, $y, $B - 40, 54); $tNote.Text = $o.note; Moerk-Felt $tNote; $tNote.ForeColor = (Farve '#b4bdd6')
+    $f.Controls.Add($tNote); $y += 66
 
-    $bUdklip = New-Object Windows.Forms.Button
-    $bUdklip.Text = '📋 Indsæt fra udklipsholder'; $bUdklip.SetBounds(12, $y, 190, 28); Moerk-Knap $bUdklip
+    # ---- hvornår: stort sammendrag ----
+    $kort = New-Object Windows.Forms.Panel; $kort.SetBounds(20, $y, $B - 40, 62); $kort.BackColor = $script:C.flade
+    $f.Controls.Add($kort)
+    $ur = New-Object Windows.Forms.Label; $ur.Text = '⏰'; $ur.Font = New-Object Drawing.Font('Segoe UI Emoji', 20); $ur.SetBounds(10, 8, 46, 46); $ur.TextAlign = 'MiddleCenter'
+    $kort.Controls.Add($ur)
+    $st.dag = New-Object Windows.Forms.Label; $st.dag.Font = New-Object Drawing.Font('Segoe UI Semibold', 13); $st.dag.ForeColor = $script:C.tekst; $st.dag.SetBounds(62, 8, 300, 26)
+    $st.rel = New-Object Windows.Forms.Label; $st.rel.ForeColor = $script:C.svag; $st.rel.SetBounds(63, 35, 300, 20)
+    $minus = Dlg-Knap '−15' 46 34; $minus.Location = New-Object Drawing.Point(($B - 40 - 216), 14); $minus.Tag = -15
+    $st.klok = New-Object Windows.Forms.Label; $st.klok.Font = New-Object Drawing.Font('Segoe UI Semibold', 20); $st.klok.ForeColor = $script:C.cyan
+    $st.klok.SetBounds(($B - 40 - 166), 10, 110, 42); $st.klok.TextAlign = 'MiddleCenter'
+    $plus = Dlg-Knap '+15' 46 34; $plus.Location = New-Object Drawing.Point(($B - 40 - 54), 14); $plus.Tag = 15
+    foreach ($k in @($minus, $plus)) {
+        $k.Add_Click({ param($s, $e) $stt = $s.FindForm().Tag; $stt.tid = $stt.tid.AddMinutes([int]$s.Tag); Dlg-Opdater $stt })
+    }
+    $kort.Controls.AddRange(@($st.dag, $st.rel, $minus, $st.klok, $plus))
+    $y += 72
+
+    # ---- hurtigvalg ----
+    $lh = Ny-Label 'HURTIGT' 20 $y 200; $lh.Font = $script:SkriftFed; $lh.ForeColor = $script:C.svag; $f.Controls.Add($lh); $y += 20
+    $p1 = New-Object Windows.Forms.FlowLayoutPanel; $p1.SetBounds(20, $y, $B - 34, 40); $p1.WrapContents = $false
+    $nu = Get-Date
+    $hurtig = New-Object System.Collections.ArrayList
+    [void]$hurtig.Add(@('+15 min', (Rund-Op $nu.AddMinutes(15) 5)))
+    [void]$hurtig.Add(@('+1 time', (Rund-Op $nu.AddHours(1) 5)))
+    $em = Klokken $script:S.eftermiddagKlokken $nu; if ($em -gt $nu.AddMinutes(20)) { [void]$hurtig.Add(@('I eftermiddag', $em)) }
+    $af = Klokken '19:00' $nu; if ($af -gt $nu.AddMinutes(20)) { [void]$hurtig.Add(@('I aften', $af)) }
+    [void]$hurtig.Add(@('Næste arbejdsdag', (Klokken $script:S.morgenKlokken (Naeste-Arbejdsdag $nu))))
+    $dm = (8 - [int]$nu.DayOfWeek) % 7; if ($dm -eq 0) { $dm = 7 }
+    [void]$hurtig.Add(@('Næste mandag', (Klokken $script:S.morgenKlokken $nu.AddDays($dm))))
+    foreach ($h in $hurtig) {
+        $b = Dlg-Knap $h[0] 10 32; $b.AutoSize = $true; $b.AutoSizeMode = 'GrowOnly'; $b.Padding = New-Object Windows.Forms.Padding(6, 0, 6, 0)
+        $b.Tag = $h[1]; $b.ForeColor = (Farve '#d8ccff'); $b.FlatAppearance.BorderColor = (Farve '#4b3f7a')
+        $b.Add_Click({ param($s, $e) $stt = $s.FindForm().Tag; $stt.tid = [datetime]$s.Tag; Dlg-Opdater $stt })
+        $p1.Controls.Add($b)
+    }
+    $f.Controls.Add($p1); $y += 44
+
+    # ---- dag ----
+    $ld = Ny-Label 'DAG' 20 $y 200; $ld.Font = $script:SkriftFed; $ld.ForeColor = $script:C.svag; $f.Controls.Add($ld); $y += 20
+    $p2 = New-Object Windows.Forms.FlowLayoutPanel; $p2.SetBounds(20, $y, $B - 34, 56); $p2.WrapContents = $false
+    for ($i = 0; $i -lt 8; $i++) {
+        $d = (Get-Date).Date.AddDays($i)
+        $navn = $script:DagNavn[[int]$d.DayOfWeek]
+        if ($i -eq 0) { $navn = 'I dag' } elseif ($i -eq 1) { $navn = 'I morgen' }
+        $b = Dlg-Knap ($navn + "`n" + $d.ToString('d. MMM', $Dk).TrimEnd('.')) 64 50
+        $b.Tag = @{ dato = $d }
+        if ($d.DayOfWeek -eq 'Saturday' -or $d.DayOfWeek -eq 'Sunday') { $b.ForeColor = $script:C.svag }
+        $b.Add_Click({ param($s, $e) $stt = $s.FindForm().Tag; $stt.tid = $s.Tag.dato.Date + $stt.tid.TimeOfDay; Dlg-Opdater $stt })
+        $p2.Controls.Add($b); $st.dage += $b
+    }
+    $anden = Dlg-Knap "📅`nAnden" 64 50
+    $anden.Add_Click({
+        param($s, $e)
+        $hoved = $s.FindForm(); $stt = $hoved.Tag
+        $k = New-Object Windows.Forms.Form
+        $k.FormBorderStyle = 'FixedToolWindow'; $k.Text = 'Vælg dato'; $k.StartPosition = 'Manual'; $k.TopMost = $true; $k.ShowInTaskbar = $false
+        $mc = New-Object Windows.Forms.MonthCalendar; $mc.MaxSelectionCount = 1; $mc.SetDate($stt.tid.Date); $mc.MinDate = (Get-Date).Date
+        $mc.ShowWeekNumbers = $true; $mc.FirstDayOfWeek = 'Monday'
+        $k.ClientSize = $mc.Size; $k.Controls.Add($mc)
+        $pt = $s.PointToScreen((New-Object Drawing.Point(0, $s.Height)))
+        $k.Location = $pt; $k.Tag = @{ st = $stt; mc = $mc }
+        $mc.Tag = $k
+        $mc.Add_DateSelected({ param($ss, $ee) $kk = $ss.Tag; $s2 = $kk.Tag.st; $s2.tid = $ee.Start.Date + $s2.tid.TimeOfDay; Dlg-Opdater $s2; $kk.Close() })
+        [void]$k.ShowDialog($hoved); $k.Dispose()
+    })
+    $p2.Controls.Add($anden)
+    $f.Controls.Add($p2); $y += 60
+
+    # ---- klokkeslæt ----
+    $lt = Ny-Label 'KLOKKESLÆT' 20 $y 200; $lt.Font = $script:SkriftFed; $lt.ForeColor = $script:C.svag; $f.Controls.Add($lt); $y += 20
+    $p3 = New-Object Windows.Forms.FlowLayoutPanel; $p3.SetBounds(20, $y, $B - 34, 40); $p3.WrapContents = $false
+    foreach ($k in @('07:00', '08:00', '09:00', '10:00', '12:00', '13:00', '15:00', '17:00', '19:00', '21:00')) {
+        $b = Dlg-Knap $k 52 32; $b.Tag = @{ t = [timespan]::Parse($k) }
+        $b.Add_Click({ param($s, $e) $stt = $s.FindForm().Tag; $stt.tid = $stt.tid.Date + $s.Tag.t; Dlg-Opdater $stt })
+        $p3.Controls.Add($b); $st.tider += $b
+    }
+    $f.Controls.Add($p3); $y += 50
+
+    # ---- bund ----
+    $linje = New-Object Windows.Forms.Panel; $linje.SetBounds(0, $y, $B, 1); $linje.BackColor = $script:C.kant; $f.Controls.Add($linje); $y += 14
+    $st.vigKnap = Dlg-Knap '❗ Vigtig' 96 36; $st.vigKnap.Location = New-Object Drawing.Point(20, $y)
+    $st.vigKnap.Add_Click({ param($s, $e) $stt = $s.FindForm().Tag; $stt.vigtig = -not $stt.vigtig; Dlg-Opdater $stt })
+    $f.Controls.Add($st.vigKnap)
+    $bUdklip = Dlg-Knap '📋 Indsæt' 96 36; $bUdklip.Location = New-Object Drawing.Point(122, $y)
     $bUdklip.Tag = @{ titel = $tTitel; note = $tNote }
     $bUdklip.Add_Click({
         param($s, $e)
@@ -673,46 +795,26 @@ function Vis-Dialog($o, [bool]$nyt) {
         if (-not $s.Tag.titel.Text) { $s.Tag.titel.Text = ($txt.Trim() -split "`r?`n")[0] }
         else { $s.Tag.note.Text = ($s.Tag.note.Text + "`r`n" + $txt.Trim()).Trim() }
     })
-    $f.Controls.Add($bUdklip); $y += 38
+    $f.Controls.Add($bUdklip)
+    $annuller = Dlg-Knap 'Annuller' 100 36; $annuller.Location = New-Object Drawing.Point(($B - 20 - 100 - 130), $y); $annuller.DialogResult = 'Cancel'
+    $ok = Dlg-Knap 'Gem  ⏎' 120 36; $ok.Location = New-Object Drawing.Point(($B - 20 - 120), $y); $ok.DialogResult = 'OK'
+    $ok.Font = New-Object Drawing.Font('Segoe UI Semibold', 10.5); Dlg-Marker $ok $true $script:C.cyan
+    $f.Controls.Add($annuller); $f.Controls.Add($ok)
+    $f.AcceptButton = $ok; $f.CancelButton = $annuller
+    $f.ClientSize = New-Object Drawing.Size($B, ($y + 52))
 
-    $lp = Ny-Label 'PÅMIND MIG' 12 $y; $lp.Font = $script:SkriftFed; $lp.ForeColor = $script:C.cyan; $f.Controls.Add($lp); $y += 20
-    $dtp = New-Object Windows.Forms.DateTimePicker
-    $dtp.Format = 'Custom'; $dtp.CustomFormat = 'dddd  dd-MM-yyyy   HH:mm'
-    $dtp.SetBounds(12, $y, 260, 24); $dtp.Value = Til-Dato $o.tidspunkt
-    $f.Controls.Add($dtp)
-    $cVigtig = New-Object Windows.Forms.CheckBox
-    $cVigtig.Text = '❗ Vigtig'; $cVigtig.SetBounds(290, $y + 2, 100, 22); $cVigtig.Checked = [bool]$o.vigtig; $cVigtig.ForeColor = $script:C.roed
-    $f.Controls.Add($cVigtig); $y += 32
-
-    $panel = New-Object Windows.Forms.FlowLayoutPanel
-    $panel.SetBounds(10, $y, 500, 34); $panel.WrapContents = $false
-    foreach ($fs in (Forslag-Tider)) {
-        $b = New-Object Windows.Forms.Button
-        $b.Text = $fs[0]; $b.AutoSize = $true; $b.Height = 28; Moerk-Knap $b $script:C.violet
-        $b.Tag = @{ dtp = $dtp; tid = $fs[1] }
-        $b.Add_Click({ param($s, $e) $s.Tag.dtp.Value = $s.Tag.tid })
-        $panel.Controls.Add($b)
-    }
-    $f.Controls.Add($panel); $y += 46
-
-    $ok = New-Object Windows.Forms.Button
-    $ok.Text = 'Gem'; $ok.SetBounds(332, $y, 84, 32); $ok.DialogResult = 'OK'; $ok.Font = $script:SkriftFed; Moerk-Knap $ok $script:C.cyan -Fyldt
-    $annuller = New-Object Windows.Forms.Button
-    $annuller.Text = 'Annuller'; $annuller.SetBounds(424, $y, 84, 32); $annuller.DialogResult = 'Cancel'; Moerk-Knap $annuller
-    $f.Controls.Add($ok); $f.Controls.Add($annuller)
-    $f.CancelButton = $annuller
-    $f.ClientSize = New-Object Drawing.Size(520, ($y + 42))
-    $f.Tag = $tTitel
-    $f.Add_Shown({ param($s, $e) $s.Activate(); $s.Tag.Focus(); $s.Tag.SelectAll() })
+    $st.titelFelt = $tTitel
+    $f.Tag = $st
+    Dlg-Opdater $st
+    $f.Add_Shown({ param($s, $e) $s.Activate(); $s.Tag.titelFelt.Focus(); $s.Tag.titelFelt.SelectAll() })
 
     try { $svar = $f.ShowDialog() } finally { $script:IDialog = $null }
     $gemt = $false
     if ($svar -eq [Windows.Forms.DialogResult]::OK) {
         $titel = $tTitel.Text.Trim()
         if (-not $titel) { $titel = '(uden titel)' }
-        $nyTid = $dtp.Value
-        $nyTid = $nyTid.AddSeconds(-$nyTid.Second).AddMilliseconds(-$nyTid.Millisecond)
-        $o.titel = $titel; $o.note = $tNote.Text.Trim(); $o.vigtig = $cVigtig.Checked
+        $nyTid = $st.tid
+        $o.titel = $titel; $o.note = $tNote.Text.Trim(); $o.vigtig = [bool]$st.vigtig
         if ((Til-Tekst $nyTid) -ne $o.tidspunkt) { $o.notificeret = $false }
         $o.tidspunkt = Til-Tekst $nyTid
         Aendret $o
