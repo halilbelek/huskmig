@@ -1,0 +1,566 @@
+<!DOCTYPE html>
+<html lang="da">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Husk Mig</title>
+<meta name="theme-color" content="#070a12">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Husk Mig">
+<link rel="apple-touch-icon" href="ikon-180.png">
+<link rel="icon" type="image/png" href="favicon.png">
+<meta name="robots" content="noindex">
+<style>
+:root{
+  --bg:#070a12; --bg2:#0d1220; --flade:rgba(22,28,45,.72); --flade2:rgba(34,42,66,.85); --kant:rgba(140,160,255,.12);
+  --tekst:#e8ecf8; --svag:#8b95b3; --svagere:#5d6684;
+  --forfalden:#ff4d6d; --idag:#22d3ee; --kommende:#a78bfa; --kalender:#34d399; --flag:#fbbf24; --udfoert:#64748b;
+  --radius:18px;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--bg);color:var(--tekst);font:15px/1.4 -apple-system,BlinkMacSystemFont,"Segoe UI",Inter,Roboto,sans-serif}
+body{min-height:100vh;padding-bottom:calc(120px + env(safe-area-inset-bottom))}
+body::before{content:"";position:fixed;inset:0;z-index:-1;
+  background:
+    radial-gradient(900px 500px at 10% -10%,rgba(34,211,238,.16),transparent 60%),
+    radial-gradient(700px 500px at 100% 0%,rgba(167,139,250,.18),transparent 60%),
+    radial-gradient(800px 600px at 50% 120%,rgba(255,77,109,.10),transparent 60%),
+    linear-gradient(var(--bg),var(--bg2));}
+body::after{content:"";position:fixed;inset:0;z-index:-1;pointer-events:none;opacity:.35;
+  background-image:linear-gradient(rgba(255,255,255,.025) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.025) 1px,transparent 1px);
+  background-size:32px 32px;mask-image:linear-gradient(to bottom,#000 0%,transparent 70%);-webkit-mask-image:linear-gradient(to bottom,#000 0%,transparent 70%)}
+.wrap{max-width:860px;margin:0 auto;padding:calc(18px + env(safe-area-inset-top)) 16px 0}
+header{display:flex;align-items:flex-start;justify-content:space-between;gap:12px}
+.hilsen{font-size:13px;color:var(--svag);letter-spacing:.3px;text-transform:uppercase}
+h1{margin:2px 0 0;font-size:30px;font-weight:800;letter-spacing:-.5px;
+  background:linear-gradient(90deg,#fff 0%,#b9c4ff 45%,var(--idag) 100%);-webkit-background-clip:text;background-clip:text;color:transparent}
+.ikonknap{border:1px solid var(--kant);background:var(--flade);color:var(--tekst);width:42px;height:42px;border-radius:14px;font-size:18px;cursor:pointer;
+  display:grid;place-items:center;backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);transition:transform .15s}
+.ikonknap:active{transform:scale(.92)}
+.ikonknap.drejer span{display:inline-block;animation:drej .8s linear infinite}
+@keyframes drej{to{transform:rotate(360deg)}}
+
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:18px 0 14px}
+.stat{position:relative;overflow:hidden;padding:12px 14px;border-radius:16px;background:var(--flade);border:1px solid var(--kant);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);cursor:pointer}
+.stat b{display:block;font-size:26px;font-weight:800;line-height:1.1}
+.stat small{color:var(--svag);font-size:12px}
+.stat::after{content:"";position:absolute;right:-20px;top:-20px;width:70px;height:70px;border-radius:50%;background:var(--farve);opacity:.18;filter:blur(8px)}
+.stat b{color:var(--farve)}
+.stat.puls{animation:puls 2s ease-in-out infinite}
+@keyframes puls{0%,100%{box-shadow:0 0 0 0 rgba(255,77,109,0)}50%{box-shadow:0 0 22px 2px rgba(255,77,109,.35)}}
+
+.faner{display:flex;gap:8px;overflow-x:auto;padding:2px 0 10px;scrollbar-width:none}
+.faner::-webkit-scrollbar{display:none}
+.fane{flex:none;border:1px solid var(--kant);background:transparent;color:var(--svag);padding:7px 13px;border-radius:999px;font:inherit;font-size:13px;cursor:pointer;transition:all .2s}
+.fane.aktiv{background:linear-gradient(135deg,rgba(34,211,238,.25),rgba(167,139,250,.25));color:#fff;border-color:rgba(167,139,250,.5)}
+
+section{margin-top:14px}
+.sekhoved{display:flex;align-items:center;gap:8px;margin:6px 4px 8px;font-size:12px;font-weight:700;letter-spacing:1.2px;text-transform:uppercase;color:var(--farve);cursor:pointer;user-select:none}
+.sekhoved .prik{width:8px;height:8px;border-radius:50%;background:var(--farve);box-shadow:0 0 10px var(--farve)}
+.sekhoved .antal{color:var(--svagere);font-weight:600}
+.sekhoved .pil{margin-left:auto;color:var(--svagere);transition:transform .2s}
+section.lukket .pil{transform:rotate(-90deg)}
+section.lukket .kort,section.lukket .dag{display:none}
+
+.kort{position:relative;display:flex;gap:12px;padding:13px 14px 12px 16px;margin-bottom:9px;border-radius:var(--radius);
+  background:var(--flade);border:1px solid var(--kant);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);
+  transition:transform .25s,opacity .35s,max-height .4s,margin .4s,padding .4s;overflow:hidden;max-height:400px;animation:ind .35s ease both}
+@keyframes ind{from{opacity:0;transform:translateY(8px)}}
+.kort::before{content:"";position:absolute;left:0;top:10px;bottom:10px;width:3px;border-radius:3px;background:var(--farve);box-shadow:0 0 12px var(--farve)}
+.kort.vigtig{border-color:rgba(255,77,109,.45);box-shadow:0 0 0 1px rgba(255,77,109,.15),0 8px 30px -12px rgba(255,77,109,.5)}
+.kort .emoji{flex:none;width:38px;height:38px;border-radius:12px;display:grid;place-items:center;font-size:18px;background:rgba(255,255,255,.05);border:1px solid var(--kant)}
+.kort .krop{flex:1;min-width:0}
+.kort .titel{font-weight:650;font-size:15.5px;word-wrap:break-word}
+.kort .meta{display:flex;flex-wrap:wrap;gap:4px 10px;margin-top:3px;font-size:12.5px;color:var(--svag)}
+.kort .tid{color:var(--farve);font-weight:600}
+.kort .note{margin-top:6px;font-size:13px;color:#b4bdd6;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;white-space:pre-line}
+.handlinger{display:flex;gap:6px;margin-top:10px;flex-wrap:wrap}
+.hk{border:1px solid var(--kant);background:rgba(255,255,255,.04);color:var(--tekst);border-radius:10px;padding:6px 10px;font:inherit;font-size:12.5px;cursor:pointer;transition:all .15s;text-decoration:none;display:inline-flex;align-items:center;gap:4px}
+.hk:hover{background:rgba(255,255,255,.09)}
+.hk:active{transform:scale(.94)}
+.hk.ok{border-color:rgba(52,211,153,.5);color:#6ee7b7}
+.hk.ok:hover{background:rgba(52,211,153,.15)}
+.kort.vaek{opacity:0;transform:translateX(40px) scale(.96);max-height:0;margin:0;padding-top:0;padding-bottom:0}
+.kort.udf .titel{text-decoration:line-through;color:var(--svag)}
+.kort.lille{padding:10px 14px 10px 16px}
+.kort.lille .emoji{width:30px;height:30px;font-size:15px;border-radius:10px}
+.dag{margin:12px 4px 6px;font-size:12px;color:var(--svag);font-weight:600}
+
+.udsaet{display:none;flex-wrap:wrap;gap:6px;margin-top:8px}
+.kort.aaben .udsaet{display:flex}
+.chip{border:1px solid rgba(167,139,250,.35);background:rgba(167,139,250,.12);color:#d8ccff;border-radius:999px;padding:6px 11px;font:inherit;font-size:12.5px;cursor:pointer}
+.chip:active{transform:scale(.94)}
+
+.tom{text-align:center;padding:50px 20px;color:var(--svag)}
+.tom .stor{font-size:54px;animation:svaev 3s ease-in-out infinite}
+@keyframes svaev{50%{transform:translateY(-8px) rotate(-4deg)}}
+
+/* hurtig-tilføj nederst */
+.tilfoej{position:fixed;left:0;right:0;bottom:0;padding:10px 12px calc(12px + env(safe-area-inset-bottom));z-index:20;
+  background:linear-gradient(to top,rgba(7,10,18,.98) 60%,rgba(7,10,18,0))}
+.tilfoej .boks{max-width:860px;margin:0 auto;border-radius:20px;padding:8px;background:var(--flade2);border:1px solid rgba(140,160,255,.22);
+  backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);box-shadow:0 10px 40px -10px rgba(34,211,238,.25)}
+.tilfoej .raekke{display:flex;gap:8px;align-items:center}
+.tilfoej input{flex:1;min-width:0;background:transparent;border:0;outline:0;color:var(--tekst);font:inherit;font-size:16px;padding:10px 8px}
+.tilfoej input::placeholder{color:var(--svagere)}
+.send{flex:none;width:44px;height:44px;border:0;border-radius:14px;cursor:pointer;font-size:20px;color:#04111a;font-weight:800;
+  background:linear-gradient(135deg,var(--idag),var(--kommende));box-shadow:0 0 18px rgba(34,211,238,.45);transition:transform .15s,opacity .2s}
+.send:disabled{opacity:.35;box-shadow:none}
+.send:active{transform:scale(.9)}
+.forhaand{display:none;padding:2px 10px 6px;font-size:12.5px;color:var(--svag)}
+.forhaand.vis{display:block}
+.forhaand b{color:var(--idag)}
+.forhaand .v{color:var(--forfalden);font-weight:700}
+
+/* ret-ark */
+.slør{position:fixed;inset:0;background:rgba(0,0,0,.55);backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px);z-index:40;display:none}
+.ark{position:fixed;left:0;right:0;bottom:0;z-index:41;max-width:620px;margin:0 auto;padding:18px 18px calc(20px + env(safe-area-inset-bottom));
+  background:#121829;border:1px solid var(--kant);border-radius:24px 24px 0 0;transform:translateY(110%);transition:transform .3s cubic-bezier(.2,.9,.3,1.1)}
+.ark{visibility:hidden}
+.ark.vis{transform:none;visibility:visible}
+.ark h3{margin:0 0 12px;font-size:18px}
+.ark label{display:block;font-size:12px;color:var(--svag);margin:12px 0 5px;text-transform:uppercase;letter-spacing:.8px}
+.ark input[type=text],.ark textarea,.ark input[type=datetime-local]{width:100%;background:rgba(255,255,255,.05);border:1px solid var(--kant);border-radius:12px;color:var(--tekst);font:inherit;font-size:16px;padding:11px 12px;outline:0;color-scheme:dark}
+.ark textarea{min-height:80px;resize:vertical}
+.ark input:focus,.ark textarea:focus{border-color:rgba(34,211,238,.55)}
+.ark .chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.ark .bund{display:flex;gap:10px;margin-top:18px;align-items:center}
+.ark .gem{flex:1;border:0;border-radius:14px;padding:13px;font:inherit;font-weight:700;font-size:16px;cursor:pointer;color:#04111a;background:linear-gradient(135deg,var(--idag),var(--kommende))}
+.ark .annuller{border:1px solid var(--kant);background:transparent;color:var(--tekst);border-radius:14px;padding:12px 16px;font:inherit;cursor:pointer}
+.kontakt{display:flex;align-items:center;gap:10px;margin-top:12px;cursor:pointer;user-select:none}
+.kontakt .spor{width:46px;height:28px;border-radius:99px;background:rgba(255,255,255,.12);position:relative;transition:background .2s}
+.kontakt .spor::after{content:"";position:absolute;top:3px;left:3px;width:22px;height:22px;border-radius:50%;background:#fff;transition:transform .2s}
+.kontakt.til .spor{background:var(--forfalden)}
+.kontakt.til .spor::after{transform:translateX(18px)}
+
+/* besked nederst */
+.toast{position:fixed;left:50%;bottom:calc(100px + env(safe-area-inset-bottom));transform:translate(-50%,30px);opacity:0;z-index:50;
+  background:#1b2238;border:1px solid var(--kant);color:var(--tekst);padding:10px 14px;border-radius:14px;font-size:14px;transition:all .3s;display:flex;gap:12px;align-items:center;box-shadow:0 10px 30px rgba(0,0,0,.5);max-width:92vw}
+.toast.vis{opacity:1;transform:translate(-50%,0)}
+.toast button{background:none;border:0;color:var(--idag);font:inherit;font-weight:700;cursor:pointer}
+
+.login{position:fixed;inset:0;z-index:70;display:none;align-items:center;justify-content:center;padding:24px;background:rgba(7,10,18,.96)}
+.login.vis{display:flex}
+.login .boks{max-width:380px;width:100%;text-align:center;background:var(--flade2);border:1px solid var(--kant);border-radius:24px;padding:28px 22px}
+.login img{width:84px;height:84px;border-radius:20px;box-shadow:0 0 30px rgba(34,211,238,.35)}
+.login input{width:100%;margin:16px 0 12px;background:rgba(255,255,255,.06);border:1px solid var(--kant);border-radius:12px;color:var(--tekst);font:inherit;font-size:16px;padding:12px;outline:0;text-align:center}
+.login button{width:100%;border:0;border-radius:14px;padding:13px;font:inherit;font-weight:700;font-size:16px;color:#04111a;background:linear-gradient(135deg,var(--idag),var(--kommende));cursor:pointer}
+.login p{color:var(--svag);font-size:13.5px}
+.konfetti{position:fixed;pointer-events:none;z-index:60;width:8px;height:8px;border-radius:2px}
+.fod{text-align:center;color:var(--svagere);font-size:12px;margin:26px 0 0}
+.fod code{color:var(--svag)}
+@media (min-width:700px){ h1{font-size:36px} .kort{padding:15px 18px 14px 20px} }
+@media (prefers-reduced-motion:reduce){ *{animation:none!important;transition:none!important} }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <div class="hilsen" id="hilsen">Hej</div>
+      <h1>Husk Mig</h1>
+    </div>
+    <div style="display:flex;gap:8px">
+      <button class="ikonknap" id="opdaterKnap" title="Opdater"><span>⟳</span></button>
+    </div>
+  </header>
+
+  <div class="stats">
+    <div class="stat" id="sForfalden" style="--farve:var(--forfalden)" data-hop="forfalden"><b>0</b><small>forfaldne</small></div>
+    <div class="stat" id="sIdag" style="--farve:var(--idag)" data-hop="idag"><b>0</b><small>i dag</small></div>
+    <div class="stat" id="sKommende" style="--farve:var(--kommende)" data-hop="kommende"><b>0</b><small>kommende</small></div>
+  </div>
+
+  <div class="faner" id="faner">
+    <button class="fane aktiv" data-f="alt">✨ Alt</button>
+    <button class="fane" data-f="mail">✉️ Mails</button>
+    <button class="fane" data-f="note">📝 Noter</button>
+    <button class="fane" data-f="aftale">📅 Kalender</button>
+    <button class="fane" data-f="flag">🚩 Flagede</button>
+    <button class="fane" data-f="udfoert">✓ Udført</button>
+  </div>
+
+  <div id="liste"></div>
+  <div class="fod" id="fod"></div>
+</div>
+
+<div class="tilfoej">
+  <div class="boks">
+    <div class="forhaand" id="forhaand"></div>
+    <div class="raekke">
+      <input id="ny" type="text" autocomplete="off" enterkeyhint="send" placeholder="Husk mig at … (fx «ring til Jens i morgen kl 10»)">
+      <button class="send" id="sendKnap" disabled title="Tilføj">↑</button>
+    </div>
+  </div>
+</div>
+
+<div class="slør" id="slør"></div>
+<div class="ark" id="ark">
+  <h3 id="arkTitel">Ret påmindelse</h3>
+  <label>Hvad</label><input type="text" id="fTitel">
+  <div id="fFra" style="color:var(--svag);font-size:13px;margin-top:6px"></div>
+  <label>Note</label><textarea id="fNote"></textarea>
+  <label>Påmind mig</label><input type="datetime-local" id="fTid">
+  <div class="chips" id="fChips"></div>
+  <div class="kontakt" id="fVigtig"><div class="spor"></div><span>Vigtig</span></div>
+  <div class="bund"><button class="annuller" id="fAnnuller">Annuller</button><button class="gem" id="fGem">Gem</button></div>
+</div>
+<div class="login" id="login"><div class="boks">
+  <img src="ikon-180.png" alt="">
+  <h2 style="margin:14px 0 4px">Husk Mig</h2>
+  <p>Indsæt din nøgle én gang. Den gemmes kun på denne enhed.</p>
+  <input id="noegleFelt" type="password" placeholder="Nøgle" autocomplete="off">
+  <button id="noegleKnap">Lås op</button>
+</div></div>
+<div class="toast" id="toast"><span id="toastTekst"></span><button id="toastKnap"></button></div>
+
+<script src="tolk.js"></script>
+<script>
+// Din egen Google-server (Apps Script). Adressen alene giver ingen adgang - nøglen kræves.
+var API = 'https://script.google.com/macros/s/AKfycbyrKkLQxnPuqjPfEeU8bn0g3wV6GruvFBo-GYEFbSepbm_3-l3ODTYjbroGHWRmXW9IGA/exec';
+// Nøglen kommer fra linket (#k=...) eller fra enheden. Den står aldrig i koden.
+var NOEGLE = '';
+(function () {
+  var m = /[#&]k=([A-Za-z0-9]+)/.exec(location.hash);
+  try { if (m) localStorage.setItem('huskmig_noegle', m[1]); NOEGLE = (m && m[1]) || localStorage.getItem('huskmig_noegle') || ''; }
+  catch (e) { NOEGLE = (m && m[1]) || ''; }
+})();
+var INDST = { morgen: '08:00', formiddag: '10:00', eftermiddag: '13:00', aften: '19:00', navn: '' };
+try { INDST = JSON.parse(localStorage.getItem('huskmig_indst')) || INDST; } catch (e) {}
+var ER_WINDOWS = /Windows/i.test(navigator.userAgent);
+var data = { opgaver: [], outlook: { aftaler: [], flagede: [] }, plus: '' };
+var filter = 'alt', lukket = {}, redigerer = null;
+try { lukket = JSON.parse(localStorage.getItem('huskmig_lukket') || '{}'); } catch (e) {}
+
+// ---------- server ----------
+function post(body) {
+  body.k = NOEGLE;
+  return fetch(API, { method: 'POST', body: JSON.stringify(body), headers: { 'Content-Type': 'text/plain;charset=utf-8' }, credentials: 'omit' })
+    .then(function (r) { return r.json(); })
+    .then(function (d) {
+      if (!d.ok) { if (d.fejl === 'Forkert nøgle') visLogin(); throw d.fejl || 'ukendt fejl'; }
+      return d;
+    });
+}
+function kald(fn) {
+  var args = Array.prototype.slice.call(arguments, 1);
+  if (window.__mock) return Promise.resolve(window.__mock(fn, args));
+  if (!NOEGLE) { visLogin(); return Promise.reject('mangler nøgle'); }
+  if (fn === 'ui_hent') return post({ handling: 'hent' }).then(function (d) {
+    if (d.indst) { INDST = d.indst; try { localStorage.setItem('huskmig_indst', JSON.stringify(d.indst)); } catch (e) {} }
+    return d;
+  });
+  if (fn === 'ui_gem') return post({ handling: 'gem', opgave: args[1] }).then(function (d) { return d.opgave; });
+  if (fn === 'ui_ny') return post({ handling: 'ny', tekst: args[1], kilde: 'web' }).then(function (d) { return d.opgave; });
+  return Promise.reject('ukendt');
+}
+function visLogin() { document.getElementById('login').classList.add('vis'); }
+document.getElementById('noegleKnap').onclick = function () {
+  var v = document.getElementById('noegleFelt').value.trim();
+  if (!v) return;
+  NOEGLE = v; try { localStorage.setItem('huskmig_noegle', v); } catch (e) {}
+  document.getElementById('login').classList.remove('vis');
+  hent();
+};
+function hent(stille) {
+  var k = document.getElementById('opdaterKnap'); k.classList.add('drejer');
+  return kald('ui_hent', NOEGLE).then(function (d) { data = d; tegn(); })
+    .catch(function (e) { if (!stille) toast('Kunne ikke hente: ' + e); })
+    .then(function () { k.classList.remove('drejer'); });
+}
+function gem(o, besked, fortryd) {
+  return kald('ui_gem', NOEGLE, o).then(function (g) {
+    var i = data.opgaver.findIndex(function (x) { return x.id === g.id; });
+    if (i >= 0) data.opgaver[i] = g; else data.opgaver.push(g);
+    tegn(); if (besked) toast(besked, fortryd);
+  }).catch(function (e) { toast('Fejl: ' + e); hent(true); });
+}
+
+// ---------- hjælpere ----------
+function esc(s) { return String(s || '').replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+function d(s) { return tolkFraTekst(s); }
+function nuTekst() { return tolkTilTekst(new Date()); }
+function relativ(t) {
+  var min = Math.round((t - new Date()) / 60000), a = Math.abs(min), txt;
+  if (a < 1) return 'nu';
+  if (a < 60) txt = a + ' min'; else if (a < 60 * 24) txt = Math.round(a / 60) + ' t'; else txt = Math.round(a / 1440) + ' d';
+  return min < 0 ? 'for ' + txt + ' siden' : 'om ' + txt;
+}
+var IKON = { mail: '✉️', aftale: '📅', note: '📝', opgave: '✅' };
+function ikonFor(o) {
+  if (o.kilde === 'siri') return '🎙️';
+  if (o.kilde === 'mail') return '📨';
+  if (o.type === 'mail' && /^Til:/.test(o.fra || '')) return '⏳';
+  return IKON[o.type] || '🔔';
+}
+function forslag() {
+  var nu = new Date(), l = [];
+  l.push(['+1 time', tolkRundOp(new Date(nu.getTime() + 3600000), 5)]);
+  var a = tolkKlok(INDST.aften, nu); if (a > nu) l.push(['I aften', a]);
+  l.push(['I morgen', tolkKlok(INDST.morgen, new Date(nu.getFullYear(), nu.getMonth(), nu.getDate() + 1))]);
+  l.push(['Næste arbejdsdag', tolkKlok(INDST.morgen, tolkNaesteArbejdsdag(nu))]);
+  var diff = (8 - nu.getDay()) % 7 || 7;
+  l.push(['Mandag', tolkKlok(INDST.morgen, new Date(nu.getFullYear(), nu.getMonth(), nu.getDate() + diff))]);
+  l.push(['Om en uge', tolkKlok(INDST.morgen, new Date(nu.getFullYear(), nu.getMonth(), nu.getDate() + 7))]);
+  return l;
+}
+function outlookLink(e, s) { return 'huskmig:aabn?e=' + encodeURIComponent(e || '') + '&s=' + encodeURIComponent(s || ''); }
+
+// ---------- tegning ----------
+function tegn() {
+  var nu = new Date(), iMorgen = new Date(nu.getFullYear(), nu.getMonth(), nu.getDate() + 1);
+  var aktive = data.opgaver.filter(function (o) { return !o.udfoert && !o.slettet; })
+    .sort(function (a, b) { return a.tidspunkt < b.tidspunkt ? -1 : 1; });
+  var g = { forfalden: [], idag: [], kommende: [] };
+  aktive.forEach(function (o) { var t = d(o.tidspunkt); (t <= nu ? g.forfalden : t < iMorgen ? g.idag : g.kommende).push(o); });
+
+  setStat('sForfalden', g.forfalden.length, true); setStat('sIdag', g.idag.length); setStat('sKommende', g.kommende.length);
+  var t = nu.getHours();
+  document.getElementById('hilsen').textContent = (t < 5 ? 'God nat' : t < 10 ? 'Godmorgen' : t < 12 ? 'God formiddag' : t < 18 ? 'God eftermiddag' : 'God aften') +
+    (INDST.navn ? ', ' + INDST.navn : '') + ' · ' + tolkVisTid(nu, nu).replace(/^i dag /, '').replace('kl. ', '') + ' · ' +
+    nu.toLocaleDateString('da-DK', { weekday: 'long', day: 'numeric', month: 'long' });
+
+  var html = '';
+  var passer = function (o) { return filter === 'alt' || o.type === filter || (filter === 'note' && (o.type === 'note' || o.type === 'opgave')); };
+  if (filter !== 'udfoert' && filter !== 'aftale' && filter !== 'flag') {
+    html += sektion('forfalden', '🔥 Forfaldne', 'var(--forfalden)', g.forfalden.filter(passer));
+    html += sektion('idag', '⚡ I dag', 'var(--idag)', g.idag.filter(passer));
+    html += sektion('kommende', '🔮 Kommende', 'var(--kommende)', g.kommende.filter(passer));
+  }
+  if (filter === 'alt' || filter === 'aftale') html += kalenderSektion();
+  if (filter === 'alt' || filter === 'flag') html += flagSektion();
+  if (filter === 'udfoert') {
+    var udf = data.opgaver.filter(function (o) { return o.udfoert && !o.slettet; }).sort(function (a, b) { return a.udfoertTid > b.udfoertTid ? -1 : 1; });
+    html += sektion('udfoert', '✓ Udført (30 dage)', 'var(--udfoert)', udf, true);
+  }
+  if (!html.replace(/\s/g, '')) {
+    var sjov = ['🎉', '🏖️', '🧘', '🚀', '☕'][nu.getDate() % 5];
+    html = '<div class="tom"><div class="stor">' + sjov + '</div><h3>Intet at huske lige nu</h3><p>Skriv nedenfor, send en mail til<br><code>' + esc(data.plus) + '</code><br>eller sig «Hej Siri, husk mig».</p></div>';
+  }
+  document.getElementById('liste').innerHTML = html;
+  var ot = data.outlook && data.outlook.tid ? new Date(data.outlook.tid) : null;
+  document.getElementById('fod').innerHTML = 'Mails til påmindelser: <code>' + esc(data.plus) + '</code>' +
+    (ot ? '<br>Outlook fra pc: opdateret ' + relativ(ot) : '');
+}
+function setStat(id, n, puls) {
+  var el = document.getElementById(id); el.querySelector('b').textContent = n;
+  el.classList.toggle('puls', !!(puls && n));
+}
+function sektion(noegle, navn, farve, liste, udf) {
+  if (!liste.length) return '';
+  var h = '<section id="sek-' + noegle + '" class="' + (lukket[noegle] ? 'lukket' : '') + '" style="--farve:' + farve + '">' +
+    '<div class="sekhoved" data-sek="' + noegle + '"><span class="prik"></span>' + navn + ' <span class="antal">' + liste.length + '</span><span class="pil">▾</span></div>';
+  liste.forEach(function (o) { h += kort(o, farve, udf); });
+  return h + '</section>';
+}
+function kort(o, farve, udf) {
+  var t = d(o.tidspunkt);
+  var meta = '<span class="tid">⏰ ' + esc(tolkVisTid(t)) + ' · ' + relativ(t) + '</span>';
+  if (o.type === 'aftale' && o.aftaleStart) meta += '<span>📅 starter ' + esc(tolkVisTid(o.aftaleStart)) + '</span>';
+  if (o.fra) meta += '<span>' + esc(/^Til:/.test(o.fra) ? o.fra : 'fra ' + o.fra) + '</span>';
+  var knapper = '';
+  if (udf) {
+    knapper = '<button class="hk" data-h="fortryd">↩ Fortryd</button><button class="hk" data-h="slet">🗑</button>';
+  } else {
+    knapper = '<button class="hk ok" data-h="udfoert">✓ Udført</button><button class="hk" data-h="udsaet">⏰ Udsæt</button>' +
+      (o.link ? '<a class="hk" href="' + esc(o.link) + '" target="_blank" rel="noopener">↗ Åbn mail</a>' : '') +
+      (o.entryId && ER_WINDOWS ? '<a class="hk" href="' + outlookLink(o.entryId, o.storeId) + '">↗ Outlook</a>' : '') +
+      '<button class="hk" data-h="ret">✏️</button><button class="hk" data-h="slet">🗑</button>';
+  }
+  var chips = forslag().map(function (f, i) { return '<button class="chip" data-h="tid" data-i="' + i + '">' + f[0] + '</button>'; }).join('') +
+    '<button class="chip" data-h="ret">Vælg …</button>';
+  return '<div class="kort' + (o.vigtig ? ' vigtig' : '') + (udf ? ' udf' : '') + '" data-id="' + o.id + '" style="--farve:' + (o.vigtig && !udf ? 'var(--forfalden)' : farve) + '">' +
+    '<div class="emoji">' + (o.vigtig ? '❗' : ikonFor(o)) + '</div><div class="krop">' +
+    '<div class="titel">' + esc(o.titel) + '</div><div class="meta">' + meta + '</div>' +
+    (o.note ? '<div class="note">' + esc(o.note) + '</div>' : '') +
+    '<div class="handlinger">' + knapper + '</div><div class="udsaet">' + chips + '</div></div></div>';
+}
+function kalenderSektion() {
+  var af = (data.outlook && data.outlook.aftaler) || [];
+  if (!af.length) return '';
+  var nu = new Date();
+  af = af.filter(function (a) { return d(a.slut || a.start) > nu; }).sort(function (a, b) { return a.start < b.start ? -1 : 1; });
+  if (!af.length) return '';
+  var h = '<section id="sek-kal" class="' + (lukket.kal ? 'lukket' : '') + '" style="--farve:var(--kalender)">' +
+    '<div class="sekhoved" data-sek="kal"><span class="prik"></span>📅 Kalender <span class="antal">' + af.length + '</span><span class="pil">▾</span></div>';
+  var sidsteDag = '';
+  af.forEach(function (a) {
+    var s = d(a.start), e = d(a.slut);
+    var dag = s.toLocaleDateString('da-DK', { weekday: 'long', day: 'numeric', month: 'long' });
+    var rel = Math.round((new Date(s.getFullYear(), s.getMonth(), s.getDate()) - new Date(nu.getFullYear(), nu.getMonth(), nu.getDate())) / 864e5);
+    if (rel === 0) dag = 'I dag · ' + dag; else if (rel === 1) dag = 'I morgen · ' + dag;
+    if (dag !== sidsteDag) { h += '<div class="dag">' + esc(dag) + '</div>'; sidsteDag = dag; }
+    var kl = a.heldag ? 'hele dagen' : tolkPad(s.getHours()) + ':' + tolkPad(s.getMinutes()) + '–' + tolkPad(e.getHours()) + ':' + tolkPad(e.getMinutes());
+    var igang = !a.heldag && s <= nu && e > nu;
+    h += '<div class="kort lille" style="--farve:var(--kalender)"><div class="emoji">' + (igang ? '🟢' : '📅') + '</div><div class="krop">' +
+      '<div class="titel">' + esc(a.titel) + '</div><div class="meta"><span class="tid">' + kl + (igang ? ' · i gang' : !a.heldag && s > nu && s - nu < 3 * 3600000 ? ' · ' + relativ(s) : '') + '</span>' +
+      (a.sted ? '<span>📍 ' + esc(a.sted) + '</span>' : '') + '</div>' +
+      '<div class="handlinger"><button class="hk" data-h="husk-aftale" data-start="' + esc(a.start) + '" data-titel="' + esc(a.titel) + '" data-sted="' + esc(a.sted || '') + '" data-e="' + esc(a.entryId || '') + '">🔔 Påmind mig</button>' +
+      (a.entryId && ER_WINDOWS ? '<a class="hk" href="' + outlookLink(a.entryId, '') + '">↗ Outlook</a>' : '') + '</div></div></div>';
+  });
+  return h + '</section>';
+}
+function flagSektion() {
+  var fl = (data.outlook && data.outlook.flagede) || [];
+  if (!fl.length) return '';
+  var h = '<section id="sek-flag" class="' + (lukket.flag ? 'lukket' : '') + '" style="--farve:var(--flag)">' +
+    '<div class="sekhoved" data-sek="flag"><span class="prik"></span>🚩 Flaget i Outlook <span class="antal">' + fl.length + '</span><span class="pil">▾</span></div>';
+  fl.forEach(function (m) {
+    var tid = m.forfald ? 'forfald ' + tolkVisTid(m.forfald).replace(/ kl\..*/, '') : 'modtaget ' + tolkVisTid(m.modtaget).replace(/ kl\..*/, '');
+    h += '<div class="kort lille" style="--farve:var(--flag)"><div class="emoji">🚩</div><div class="krop"><div class="titel">' + esc(m.titel) + '</div>' +
+      '<div class="meta"><span class="tid">' + esc(tid) + '</span>' + (m.fra ? '<span>fra ' + esc(m.fra) + '</span>' : '') + '</div>' +
+      '<div class="handlinger"><button class="hk" data-h="husk-flag" data-titel="' + esc(m.titel) + '" data-fra="' + esc(m.fra || '') + '" data-e="' + esc(m.entryId || '') + '" data-s="' + esc(m.storeId || '') + '">🔔 Påmind mig</button>' +
+      (m.entryId && ER_WINDOWS ? '<a class="hk" href="' + outlookLink(m.entryId, m.storeId) + '">↗ Outlook</a>' : '') + '</div></div></div>';
+  });
+  return h + '</section>';
+}
+
+// ---------- handlinger ----------
+function find(id) { return data.opgaver.find(function (o) { return o.id === id; }); }
+function kopi(o) { return JSON.parse(JSON.stringify(o)); }
+document.getElementById('liste').addEventListener('click', function (ev) {
+  var sek = ev.target.closest('.sekhoved');
+  if (sek) { var k = sek.dataset.sek; lukket[k] = !lukket[k]; try { localStorage.setItem('huskmig_lukket', JSON.stringify(lukket)); } catch (e) {} sek.parentNode.classList.toggle('lukket'); return; }
+  var b = ev.target.closest('[data-h]'); if (!b) return;
+  var kortEl = b.closest('.kort'), o = kortEl && kortEl.dataset.id ? find(kortEl.dataset.id) : null;
+  var h = b.dataset.h;
+  if (h === 'husk-aftale') {
+    var start = d(b.dataset.start), p = new Date(start.getTime() - 15 * 60000);
+    if (p < new Date()) p = tolkRundOp(new Date(Date.now() + 5 * 60000), 5);
+    return aabnArk({ type: 'aftale', titel: b.dataset.titel, fra: b.dataset.sted, aftaleStart: b.dataset.start, entryId: b.dataset.e, tidspunkt: tolkTilTekst(p), note: '', vigtig: false, kilde: 'web' }, true);
+  }
+  if (h === 'husk-flag') {
+    return aabnArk({ type: 'mail', titel: b.dataset.titel, fra: b.dataset.fra, entryId: b.dataset.e, storeId: b.dataset.s,
+      tidspunkt: tolkTilTekst(tolkKlok(INDST.morgen, tolkNaesteArbejdsdag(new Date()))), note: '', vigtig: false, kilde: 'web' }, true);
+  }
+  if (!o) return;
+  if (h === 'udfoert') {
+    konfetti(b);
+    kortEl.classList.add('vaek');
+    var gl = kopi(o); o.udfoert = true; o.udfoertTid = nuTekst();
+    setTimeout(function () { gem(o, '✓ ' + o.titel, function () { gl.udfoert = false; gl.udfoertTid = ''; gem(gl, 'Fortrudt'); }); }, 380);
+  } else if (h === 'udsaet') {
+    kortEl.classList.toggle('aaben');
+  } else if (h === 'tid') {
+    var f = forslag()[+b.dataset.i]; var gl2 = kopi(o);
+    o.tidspunkt = tolkTilTekst(f[1]);
+    kortEl.classList.add('vaek');
+    setTimeout(function () { gem(o, '⏰ Udsat til ' + tolkVisTid(f[1]), function () { gem(gl2, 'Fortrudt'); }); }, 300);
+  } else if (h === 'ret') {
+    aabnArk(kopi(o), false);
+  } else if (h === 'slet') {
+    var gl3 = kopi(o); o.slettet = true;
+    kortEl.classList.add('vaek');
+    setTimeout(function () { gem(o, '🗑 Slettet', function () { gl3.slettet = false; gem(gl3, 'Gendannet'); }); }, 300);
+  } else if (h === 'fortryd') {
+    o.udfoert = false; o.udfoertTid = ''; gem(o, '↩ Tilbage på listen');
+  }
+});
+document.querySelectorAll('.stat').forEach(function (s) {
+  s.addEventListener('click', function () {
+    setFilter('alt');
+    var el = document.getElementById('sek-' + s.dataset.hop);
+    if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  });
+});
+document.getElementById('faner').addEventListener('click', function (ev) { var f = ev.target.closest('.fane'); if (f) setFilter(f.dataset.f); });
+function setFilter(f) {
+  filter = f;
+  document.querySelectorAll('.fane').forEach(function (x) { x.classList.toggle('aktiv', x.dataset.f === f); });
+  tegn();
+}
+document.getElementById('opdaterKnap').onclick = function () { hent(); };
+
+// ---------- hurtig-tilføj ----------
+var nyInput = document.getElementById('ny'), forhaand = document.getElementById('forhaand'), sendKnap = document.getElementById('sendKnap');
+nyInput.addEventListener('input', function () {
+  var v = nyInput.value.trim();
+  sendKnap.disabled = !v;
+  if (!v) { forhaand.classList.remove('vis'); return; }
+  var t = tolkTekst(v, new Date(), INDST);
+  forhaand.innerHTML = (t.vigtig ? '<span class="v">❗ vigtig</span> · ' : '') + '⏰ <b>' + esc(t.beskrivelse) + '</b>' + (t.fundet ? '' : ' <span style="opacity:.6">(standard)</span>') + ' · ' + esc(t.titel);
+  forhaand.classList.add('vis');
+});
+nyInput.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); tilfoej(); } });
+sendKnap.onclick = tilfoej;
+function tilfoej() {
+  var v = nyInput.value.trim(); if (!v) return;
+  nyInput.value = ''; nyInput.dispatchEvent(new Event('input'));
+  sendKnap.disabled = true;
+  kald('ui_ny', NOEGLE, v, '').then(function (o) {
+    data.opgaver.push(o); tegn();
+    toast('✨ Husket · ' + tolkVisTid(o.tidspunkt));
+    var el = document.querySelector('[data-id="' + o.id + '"]'); if (el) { el.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
+  }).catch(function (e) { nyInput.value = v; nyInput.dispatchEvent(new Event('input')); toast('Fejl: ' + e); });
+}
+
+// ---------- ret-ark ----------
+var ark = document.getElementById('ark'), slor = document.getElementById('slør');
+function aabnArk(o, ny) {
+  redigerer = o;
+  document.getElementById('arkTitel').textContent = ny ? '🔔 Ny påmindelse' : '✏️ Ret påmindelse';
+  document.getElementById('fTitel').value = o.titel || '';
+  document.getElementById('fNote').value = o.note || '';
+  document.getElementById('fTid').value = (o.tidspunkt || nuTekst()).substring(0, 16);
+  var info = o.type === 'aftale' && o.aftaleStart ? '📅 Aftale ' + tolkVisTid(o.aftaleStart) + (o.fra ? ' · ' + o.fra : '') : (o.fra ? (/^Til:/.test(o.fra) ? o.fra : 'Fra ' + o.fra) : '');
+  document.getElementById('fFra').textContent = info;
+  document.getElementById('fVigtig').classList.toggle('til', !!o.vigtig);
+  document.getElementById('fChips').innerHTML = forslag().map(function (f, i) { return '<button class="chip" data-i="' + i + '">' + f[0] + '</button>'; }).join('');
+  slor.style.display = 'block';
+  requestAnimationFrame(function () { ark.classList.add('vis'); });
+}
+function lukArk() { ark.classList.remove('vis'); slor.style.display = 'none'; redigerer = null; }
+slor.onclick = lukArk;
+document.getElementById('fAnnuller').onclick = lukArk;
+document.getElementById('fVigtig').onclick = function () { this.classList.toggle('til'); };
+document.getElementById('fChips').addEventListener('click', function (ev) {
+  var c = ev.target.closest('.chip'); if (!c) return;
+  document.getElementById('fTid').value = tolkTilTekst(forslag()[+c.dataset.i][1]).substring(0, 16);
+});
+document.getElementById('fGem').onclick = function () {
+  if (!redigerer) return;
+  var o = redigerer;
+  o.titel = document.getElementById('fTitel').value.trim() || '(uden titel)';
+  o.note = document.getElementById('fNote').value.trim();
+  var tv = document.getElementById('fTid').value;
+  if (tv) o.tidspunkt = tv.length === 16 ? tv + ':00' : tv.substring(0, 19);
+  o.vigtig = document.getElementById('fVigtig').classList.contains('til');
+  lukArk();
+  gem(o, '💾 Gemt · ' + tolkVisTid(o.tidspunkt));
+};
+
+// ---------- pynt ----------
+var toastTimer;
+function toast(txt, fortryd) {
+  var t = document.getElementById('toast'), k = document.getElementById('toastKnap');
+  document.getElementById('toastTekst').textContent = txt;
+  k.style.display = fortryd ? 'inline' : 'none'; k.textContent = 'Fortryd';
+  k.onclick = function () { t.classList.remove('vis'); if (fortryd) fortryd(); };
+  t.classList.add('vis'); clearTimeout(toastTimer);
+  toastTimer = setTimeout(function () { t.classList.remove('vis'); }, fortryd ? 5000 : 2600);
+}
+function konfetti(el) {
+  var r = el.getBoundingClientRect(), farver = ['#22d3ee', '#a78bfa', '#34d399', '#fbbf24', '#ff4d6d'];
+  for (var i = 0; i < 22; i++) {
+    var p = document.createElement('div'); p.className = 'konfetti';
+    p.style.background = farver[i % farver.length];
+    p.style.left = (r.left + r.width / 2) + 'px'; p.style.top = (r.top + r.height / 2) + 'px';
+    document.body.appendChild(p);
+    var vinkel = Math.random() * Math.PI * 2, afst = 40 + Math.random() * 70;
+    p.animate([{ transform: 'translate(0,0) rotate(0)', opacity: 1 },
+      { transform: 'translate(' + Math.cos(vinkel) * afst + 'px,' + (Math.sin(vinkel) * afst + 30) + 'px) rotate(' + (Math.random() * 540) + 'deg)', opacity: 0 }],
+      { duration: 700 + Math.random() * 300, easing: 'cubic-bezier(.2,.8,.4,1)' }).onfinish = (function (x) { return function () { x.remove(); }; })(p);
+  }
+  if (navigator.vibrate) navigator.vibrate(15);
+}
+
+// ---------- start ----------
+hent();
+setInterval(function () { if (!document.hidden && !redigerer) hent(true); }, 60000);
+setInterval(function () { if (!redigerer && !document.querySelector('.kort.aaben')) tegn(); }, 30000);
+document.addEventListener('visibilitychange', function () { if (!document.hidden) hent(true); });
+</script>
+</body>
+</html>
