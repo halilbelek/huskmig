@@ -30,11 +30,18 @@ $TidsFormat = 'yyyy-MM-ddTHH:mm:ss'
 # ---------------------------------------------------------------------
 if ($Aabn) {
     try {
-        $q = [Uri]::UnescapeDataString(($Aabn -replace '^huskmig:(//)?aabn/?\??', ''))
-        $eid = ''; $sid = ''
+        $q = ($Aabn -replace '^huskmig:(//)?aabn/?\??', '')
+        $eid = ''; $sid = ''; $fil = ''
         foreach ($del in $q.Split('&')) {
             $kv = $del.Split('=', 2)
-            if ($kv.Count -eq 2) { if ($kv[0] -eq 'e') { $eid = $kv[1] } elseif ($kv[0] -eq 's') { $sid = $kv[1] } }
+            if ($kv.Count -eq 2) {
+                $v = [Uri]::UnescapeDataString($kv[1])
+                if ($kv[0] -eq 'e') { $eid = $v } elseif ($kv[0] -eq 's') { $sid = $v } elseif ($kv[0] -eq 'f') { $fil = $v }
+            }
+        }
+        if ($fil) {
+            if ($fil -match '^https?://' -or (Test-Path -LiteralPath $fil)) { Start-Process $fil; exit 0 }
+            throw "Filen findes ikke længere: $fil"
         }
         $ol = [Runtime.InteropServices.Marshal]::GetActiveObject('Outlook.Application')
         $ns = $ol.GetNamespace('MAPI')
@@ -921,11 +928,29 @@ function Relativ([datetime]$t) {
 }
 
 # Åbner det, påmindelsen handler om: Outlook-element, Teams/Loop/mail-link
+function Link-Navn($obj) {
+    if ($obj.entryId) { return 'Outlook' }
+    $l = [string]$obj.link
+    if ($l -match 'teams\.') { return 'Teams' }
+    if ($l -match 'loop\.') { return 'Loop' }
+    if ($l -match 'mail\.google') { return 'Mail' }
+    if ($l -match '\.(docx?|docm)(\?|$)') { return 'Word' }
+    if ($l -match '\.(xlsx?|xlsm|xlsb)(\?|$)') { return 'Excel' }
+    if ($l -match '\.(pptx?)(\?|$)') { return 'PowerPoint' }
+    if ($l -match '\.pdf(\?|$)') { return 'PDF' }
+    return 'Åbn'
+}
+
 function Aabn-Element($obj) {
     if ($obj.entryId) { Aabn-IOutlook $obj.entryId $obj.storeId; return }
     $link = ''
     try { $link = [string]$obj.link } catch {}
     if ($link -match '^https?://') { try { Start-Process $link } catch { Skriv-Log "Link: $_" }; return }
+    if ($link -match '^([A-Za-z]:\\|\\\\)') {
+        if (Test-Path -LiteralPath $link) { try { Start-Process $link } catch { Skriv-Log "Fil: $_" } }
+        else { [Windows.Forms.MessageBox]::Show("Filen findes ikke længere:`n$link", $AppNavn) | Out-Null }
+        return
+    }
     [Windows.Forms.MessageBox]::Show('Denne påmindelse er ikke knyttet til en mail, besked eller side.', $AppNavn) | Out-Null
 }
 
@@ -950,6 +975,7 @@ function Lav-Popup($p) {
     elseif ([string]$p.obj.type -eq 'mail') { $farve = $script:C.cyan }
     else { $farve = $script:C.gul }
 
+    $kanAabneTitel = ([string]$p.obj.entryId -ne '') -or ([string]$p.obj.link -match '^(https?://|[A-Za-z]:\\|\\\\)')
     if ($p.kind -eq 'opgave') {
         $o = $p.obj; $t = Til-Dato $o.tidspunkt
         $ikon = Ikon-For $o; if ($o.vigtig) { $ikon = '❗' }
@@ -979,6 +1005,12 @@ function Lav-Popup($p) {
     $l1.ForeColor = $farve; $l1.SetBounds(86, 20, $FormBredde - 130, 18); $l1.AutoEllipsis = $true; $f.Controls.Add($l1)
     $l2 = New-Object Windows.Forms.Label; $l2.Text = $titel; $l2.Font = New-Object Drawing.Font('Segoe UI Semibold', 12.5)
     $l2.ForeColor = $script:C.tekst; $l2.SetBounds(86, 38, $FormBredde - 104, 46); $l2.AutoEllipsis = $true; $f.Controls.Add($l2)
+    if ($kanAabneTitel) {
+        $l2.Cursor = [Windows.Forms.Cursors]::Hand
+        $l2.Add_MouseEnter({ param($s, $e) $s.Font = New-Object Drawing.Font('Segoe UI Semibold', 12.5, [Drawing.FontStyle]::Underline) })
+        $l2.Add_MouseLeave({ param($s, $e) $s.Font = New-Object Drawing.Font('Segoe UI Semibold', 12.5) })
+        $l2.Add_Click({ param($s, $e) $pp = $s.FindForm().Tag; try { Aabn-Element $pp.obj } catch { Skriv-Log "Popup-titel: $_" } })
+    }
     $l3 = New-Object Windows.Forms.Label; $l3.Text = $linje2; $l3.ForeColor = $script:C.svag; $l3.SetBounds(86, 86, $FormBredde - 104, 18); $l3.AutoEllipsis = $true; $f.Controls.Add($l3)
     $l4 = New-Object Windows.Forms.Label; $l4.Text = $linje3; $l4.ForeColor = (Farve '#b4bdd6'); $l4.SetBounds(86, 106, $FormBredde - 104, 34); $l4.AutoEllipsis = $true; $f.Controls.Add($l4)
 
@@ -988,11 +1020,11 @@ function Lav-Popup($p) {
     $f.Controls.Add($luk)
 
     $knapper = @()
-    $kanAabne = ([string]$p.obj.entryId -ne '') -or ([string]$p.obj.link -match '^https?://')
+    $kanAabne = ([string]$p.obj.entryId -ne '') -or ([string]$p.obj.link -match '^(https?://|[A-Za-z]:\\|\\\\)')
     if ($p.kind -eq 'opgave') {
         if ($kanAabne) {
             $aabnTekst = '↗ Åbn'
-            if ([string]$p.obj.link -match 'teams\.') { $aabnTekst = '↗ Teams' } elseif ([string]$p.obj.link -match 'loop\.') { $aabnTekst = '↗ Loop' } elseif ($p.obj.entryId) { $aabnTekst = '↗ Outlook' }
+            $aabnTekst = '↗ ' + (Link-Navn $p.obj)
             $knapper += , @($aabnTekst, 'aabn')
         }
         $knapper += , @('15 min', '15'); $knapper += , @('1 time', '60'); $knapper += , @('I morgen', 'morgen'); $knapper += , @('✓ Udført', 'udfoert')
@@ -1072,6 +1104,20 @@ function App-Navn([string]$proc, [string]$titel) {
     }
 }
 
+function Dokument-Sti([string]$app) {
+    $prog = @{ 'Word' = 'Word.Application'; 'Excel' = 'Excel.Application'; 'PowerPoint' = 'PowerPoint.Application' }[$app]
+    if (-not $prog) { return '' }
+    try {
+        $o = [Runtime.InteropServices.Marshal]::GetActiveObject($prog)
+        switch ($app) {
+            'Word'       { return [string]$o.ActiveDocument.FullName }
+            'Excel'      { return [string]$o.ActiveWorkbook.FullName }
+            'PowerPoint' { return [string]$o.ActivePresentation.FullName }
+        }
+    } catch {}
+    return ''
+}
+
 function Fang-FraProgram([string]$proc) {
     $titel = ''
     try { $titel = [HuskMigGenvej]::ForgrundsTitel() } catch {}
@@ -1100,6 +1146,10 @@ function Fang-FraProgram([string]$proc) {
     $link = ''
     if ($markeret -match '(https?://[^\s<>"]+)') { $link = $Matches[1] }
     elseif ($foer -match '^\s*(https?://[^\s<>"]*(teams\.microsoft|teams\.live|loop\.cloud|loop\.microsoft|sharepoint\.com|office\.com|outlook\.office|cloud\.microsoft)[^\s<>"]*)\s*$') { $link = $Matches[1] }
+
+    if (-not $link) { $sti = Dokument-Sti $app; if ($sti -match '^(https?://|[A-Za-z]:\\|\\\\)') { $link = $sti } }
+    if (-not $link -and $app -eq 'Teams') { $link = 'https://teams.microsoft.com/' }
+    if (-not $link -and $app -eq 'Loop') { $link = 'https://loop.cloud.microsoft/' }
 
     # hvem/hvad: chatnavn i Teams, dokument- eller sidenavn ellers
     $kontekst = $titel -replace '\s*[\|\-–—]\s*(Microsoft Teams|Microsoft​ Edge|Microsoft Edge|Google Chrome|Mozilla Firefox|Microsoft Loop|Loop|Word|Excel|PowerPoint|OneNote|Bluebeam Revu.*|Adobe Acrobat.*)\s*$', ''

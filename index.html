@@ -73,6 +73,9 @@ section.lukket .kort,section.lukket .dag{display:none}
 .kort .emoji{flex:none;width:38px;height:38px;border-radius:12px;display:grid;place-items:center;font-size:18px;background:rgba(255,255,255,.05);border:1px solid var(--kant)}
 .kort .krop{flex:1;min-width:0}
 .kort .titel{font-weight:650;font-size:15.5px;word-wrap:break-word}
+.kort a.titel{display:block;color:inherit;text-decoration:none;cursor:pointer}
+.kort a.titel:hover{text-decoration:underline;text-decoration-color:var(--farve);text-underline-offset:3px}
+.kort a.titel .pil{color:var(--farve);font-size:12px;margin-left:6px;opacity:.8}
 .kort .meta{display:flex;flex-wrap:wrap;gap:4px 10px;margin-top:3px;font-size:12.5px;color:var(--svag)}
 .kort .tid{color:var(--farve);font-weight:600}
 .kort .note{margin-top:6px;font-size:13px;color:#b4bdd6;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;white-space:pre-line}
@@ -313,7 +316,23 @@ function forslag() {
   l.push(['Om en uge', tolkKlok(INDST.morgen, new Date(nu.getFullYear(), nu.getMonth(), nu.getDate() + 7))]);
   return l;
 }
+// Hvor fører et klik på påmindelsen hen? (null = ingen kilde, der kan åbnes her)
+function kildeHref(o) {
+  var l = o.link || '';
+  if (/^https?:\/\//i.test(l)) return l;
+  if (ER_WINDOWS && /^([A-Za-z]:\\|\\\\)/.test(l)) return 'huskmig:aabn?f=' + encodeURIComponent(l);
+  if (ER_WINDOWS && o.entryId) return outlookLink(o.entryId, o.storeId);
+  return null;
+}
+function kildeNavn(o) {
+  if (o.entryId && !/^https?:/i.test(o.link || '')) return 'Outlook';
+  return linkNavn(o.link || '');
+}
 function linkNavn(l) {
+  if (/\.(docx?|docm)(\?|$)/i.test(l)) return 'Word';
+  if (/\.(xlsx?|xlsm|xlsb)(\?|$)/i.test(l)) return 'Excel';
+  if (/\.pptx?(\?|$)/i.test(l)) return 'PowerPoint';
+  if (/\.pdf(\?|$)/i.test(l)) return 'PDF';
   if (/teams\./i.test(l)) return 'Teams';
   if (/loop\./i.test(l)) return 'Loop';
   if (/mail\.google/i.test(l)) return 'Åbn mail';
@@ -379,15 +398,17 @@ function kort(o, farve, udf) {
     knapper = '<button class="hk" data-h="fortryd">↩ Fortryd</button><button class="hk" data-h="slet">🗑</button>';
   } else {
     knapper = '<button class="hk ok" data-h="udfoert">✓ Udført</button><button class="hk" data-h="udsaet">⏰ Udsæt</button>' +
-      (o.link ? '<a class="hk" href="' + esc(o.link) + '" target="_blank" rel="noopener">↗ ' + linkNavn(o.link) + '</a>' : '') +
-      (o.entryId && ER_WINDOWS ? '<a class="hk" href="' + outlookLink(o.entryId, o.storeId) + '">↗ Outlook</a>' : '') +
+      (kildeHref(o) ? '<a class="hk" href="' + esc(kildeHref(o)) + '"' + (/^https?:/.test(kildeHref(o)) ? ' target="_blank" rel="noopener"' : '') + '>↗ ' + kildeNavn(o) + '</a>' : '') +
       '<button class="hk" data-h="ret">✏️</button><button class="hk" data-h="slet">🗑</button>';
   }
   var chips = forslag().map(function (f, i) { return '<button class="chip" data-h="tid" data-i="' + i + '">' + f[0] + '</button>'; }).join('') +
     '<button class="chip" data-h="ret">Vælg …</button>';
   return '<div class="kort' + (o.vigtig ? ' vigtig' : '') + (udf ? ' udf' : '') + '" data-id="' + o.id + '" style="--farve:' + (o.vigtig && !udf ? 'var(--forfalden)' : farve) + '">' +
     '<div class="emoji">' + (o.vigtig ? '❗' : ikonFor(o)) + '</div><div class="krop">' +
-    '<div class="titel">' + esc(o.titel) + '</div><div class="meta">' + meta + '</div>' +
+    (kildeHref(o) && !udf
+      ? '<a class="titel" href="' + esc(kildeHref(o)) + '"' + (/^https?:/.test(kildeHref(o)) ? ' target="_blank" rel="noopener"' : '') + ' title="Åbn i ' + kildeNavn(o) + '">' + esc(o.titel) + '<span class="pil">↗</span></a>'
+      : '<div class="titel">' + esc(o.titel) + '</div>') +
+    '<div class="meta">' + meta + '</div>' +
     (o.note ? '<div class="note">' + esc(o.note) + '</div>' : '') +
     '<div class="handlinger">' + knapper + '</div><div class="udsaet">' + chips + '</div></div></div>';
 }
