@@ -11,6 +11,14 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+# Status og fejl ved start skrives ved siden af programmet, så de altid kan findes
+$StatusFil = Join-Path (Split-Path -Parent $MyInvocation.MyCommand.Path) 'status.txt'
+function Skriv-Status([string]$t) { try { Add-Content -LiteralPath $StatusFil -Value ('{0}  {1}' -f (Get-Date).ToString('yyyy-MM-dd HH:mm:ss'), $t) -Encoding UTF8 } catch {} }
+trap {
+    Skriv-Status ("STOPPET MED FEJL: " + $_.Exception.Message + "  (linje " + $_.InvocationInfo.ScriptLineNumber + ")")
+    try { Add-Type -AssemblyName System.Windows.Forms; [Windows.Forms.MessageBox]::Show("Husk Mig kunne ikke starte:`n`n" + $_.Exception.Message, 'Husk Mig') | Out-Null } catch {}
+    exit 1
+}
 $AppNavn   = 'Husk Mig'
 $Version   = '2.0'
 $Inv       = [Globalization.CultureInfo]::InvariantCulture
@@ -353,6 +361,7 @@ Add-Type -AssemblyName System.Drawing
 $nyInstans = $false
 $script:Mutex = New-Object Threading.Mutex($true, 'Local\HuskMig_App', [ref]$nyInstans)
 if (-not $nyInstans) {
+    Skriv-Status 'Startede ikke: Husk Mig kører allerede'
     [Windows.Forms.MessageBox]::Show('Husk Mig kører allerede - se ikonet nede ved uret.', $AppNavn) | Out-Null
     exit 0
 }
@@ -663,7 +672,7 @@ function Dlg-Opdater($st) {
 function Vis-Dialog($o, [bool]$nyt) {
     # kun én dialog ad gangen (genvejen kan trykkes igen, mens en dialog er åben)
     if ($script:IDialog -ne $null -and -not $script:IDialog.IsDisposed) { $script:IDialog.Activate(); return $false }
-    $B = 620
+    $FormBredde = 620
     $f = New-Object Windows.Forms.Form
     $script:IDialog = $f
     $f.Text = $AppNavn
@@ -677,7 +686,7 @@ function Vis-Dialog($o, [bool]$nyt) {
     $st.tid = $st.tid.AddSeconds(-$st.tid.Second)
 
     # farvebånd + overskrift
-    $baand = New-Object Windows.Forms.Panel; $baand.SetBounds(0, 0, $B, 4); $baand.BackColor = $script:C.cyan; $f.Controls.Add($baand)
+    $baand = New-Object Windows.Forms.Panel; $baand.SetBounds(0, 0, $FormBredde, 4); $baand.BackColor = $script:C.cyan; $f.Controls.Add($baand)
     $over = New-Object Windows.Forms.Label
     $over.Text = $(if ($nyt) { '🔔  Ny påmindelse' } else { '✏️  Ret påmindelse' })
     $over.Font = New-Object Drawing.Font('Segoe UI Semibold', 14); $over.ForeColor = $script:C.tekst
@@ -689,30 +698,30 @@ function Vis-Dialog($o, [bool]$nyt) {
     elseif ($o.fra) { $info = $(if ($o.fra -like 'Til:*') { '⏳ ' + $o.fra } else { (Ikon-For $o) + '  ' + $o.fra }) }
     if ($o.entryId) { $info += '   ·   knyttet til Outlook' } elseif ([string]$o.link -match '^https?://') { $info += '   ·   🔗 link vedhæftet' }
     if ($info) {
-        $li = New-Object Windows.Forms.Label; $li.Text = $info; $li.ForeColor = $script:C.violet; $li.SetBounds(20, $y, $B - 40, 20); $li.AutoEllipsis = $true
+        $li = New-Object Windows.Forms.Label; $li.Text = $info; $li.ForeColor = $script:C.violet; $li.SetBounds(20, $y, $FormBredde - 40, 20); $li.AutoEllipsis = $true
         $f.Controls.Add($li); $y += 26
     }
 
     $tTitel = New-Object Windows.Forms.TextBox
-    $tTitel.Font = New-Object Drawing.Font('Segoe UI', 12.5); $tTitel.SetBounds(20, $y, $B - 40, 32); $tTitel.Text = $o.titel
+    $tTitel.Font = New-Object Drawing.Font('Segoe UI', 12.5); $tTitel.SetBounds(20, $y, $FormBredde - 40, 32); $tTitel.Text = $o.titel
     Moerk-Felt $tTitel; $f.Controls.Add($tTitel); $y += 40
 
     $tNote = New-Object Windows.Forms.TextBox
     $tNote.Multiline = $true; $tNote.AcceptsReturn = $true; $tNote.ScrollBars = 'Vertical'
-    $tNote.SetBounds(20, $y, $B - 40, 54); $tNote.Text = $o.note; Moerk-Felt $tNote; $tNote.ForeColor = (Farve '#b4bdd6')
+    $tNote.SetBounds(20, $y, $FormBredde - 40, 54); $tNote.Text = $o.note; Moerk-Felt $tNote; $tNote.ForeColor = (Farve '#b4bdd6')
     $f.Controls.Add($tNote); $y += 66
 
     # ---- hvornår: stort sammendrag ----
-    $kort = New-Object Windows.Forms.Panel; $kort.SetBounds(20, $y, $B - 40, 62); $kort.BackColor = $script:C.flade
+    $kort = New-Object Windows.Forms.Panel; $kort.SetBounds(20, $y, $FormBredde - 40, 62); $kort.BackColor = $script:C.flade
     $f.Controls.Add($kort)
     $ur = New-Object Windows.Forms.Label; $ur.Text = '⏰'; $ur.Font = New-Object Drawing.Font('Segoe UI Emoji', 20); $ur.SetBounds(10, 8, 46, 46); $ur.TextAlign = 'MiddleCenter'
     $kort.Controls.Add($ur)
     $st.dag = New-Object Windows.Forms.Label; $st.dag.Font = New-Object Drawing.Font('Segoe UI Semibold', 13); $st.dag.ForeColor = $script:C.tekst; $st.dag.SetBounds(62, 8, 300, 26)
     $st.rel = New-Object Windows.Forms.Label; $st.rel.ForeColor = $script:C.svag; $st.rel.SetBounds(63, 35, 300, 20)
-    $minus = Dlg-Knap '−15' 46 34; $minus.Location = New-Object Drawing.Point(($B - 40 - 216), 14); $minus.Tag = -15
+    $minus = Dlg-Knap '−15' 46 34; $minus.Location = New-Object Drawing.Point(($FormBredde - 40 - 216), 14); $minus.Tag = -15
     $st.klok = New-Object Windows.Forms.Label; $st.klok.Font = New-Object Drawing.Font('Segoe UI Semibold', 20); $st.klok.ForeColor = $script:C.cyan
-    $st.klok.SetBounds(($B - 40 - 166), 10, 110, 42); $st.klok.TextAlign = 'MiddleCenter'
-    $plus = Dlg-Knap '+15' 46 34; $plus.Location = New-Object Drawing.Point(($B - 40 - 54), 14); $plus.Tag = 15
+    $st.klok.SetBounds(($FormBredde - 40 - 166), 10, 110, 42); $st.klok.TextAlign = 'MiddleCenter'
+    $plus = Dlg-Knap '+15' 46 34; $plus.Location = New-Object Drawing.Point(($FormBredde - 40 - 54), 14); $plus.Tag = 15
     foreach ($k in @($minus, $plus)) {
         $k.Add_Click({ param($s, $e) $stt = $s.FindForm().Tag; $stt.tid = $stt.tid.AddMinutes([int]$s.Tag); Dlg-Opdater $stt })
     }
@@ -721,7 +730,7 @@ function Vis-Dialog($o, [bool]$nyt) {
 
     # ---- hurtigvalg ----
     $lh = Ny-Label 'HURTIGT' 20 $y 200; $lh.Font = $script:SkriftFed; $lh.ForeColor = $script:C.svag; $f.Controls.Add($lh); $y += 20
-    $p1 = New-Object Windows.Forms.FlowLayoutPanel; $p1.SetBounds(20, $y, $B - 34, 40); $p1.WrapContents = $false
+    $p1 = New-Object Windows.Forms.FlowLayoutPanel; $p1.SetBounds(20, $y, $FormBredde - 34, 40); $p1.WrapContents = $false
     $nu = Get-Date
     $hurtig = New-Object System.Collections.ArrayList
     [void]$hurtig.Add(@('+15 min', (Rund-Op $nu.AddMinutes(15) 5)))
@@ -741,7 +750,7 @@ function Vis-Dialog($o, [bool]$nyt) {
 
     # ---- dag ----
     $ld = Ny-Label 'DAG' 20 $y 200; $ld.Font = $script:SkriftFed; $ld.ForeColor = $script:C.svag; $f.Controls.Add($ld); $y += 20
-    $p2 = New-Object Windows.Forms.FlowLayoutPanel; $p2.SetBounds(20, $y, $B - 34, 56); $p2.WrapContents = $false
+    $p2 = New-Object Windows.Forms.FlowLayoutPanel; $p2.SetBounds(20, $y, $FormBredde - 34, 56); $p2.WrapContents = $false
     for ($i = 0; $i -lt 8; $i++) {
         $d = (Get-Date).Date.AddDays($i)
         $navn = $script:DagNavn[[int]$d.DayOfWeek]
@@ -772,7 +781,7 @@ function Vis-Dialog($o, [bool]$nyt) {
 
     # ---- klokkeslæt ----
     $lt = Ny-Label 'KLOKKESLÆT' 20 $y 200; $lt.Font = $script:SkriftFed; $lt.ForeColor = $script:C.svag; $f.Controls.Add($lt); $y += 20
-    $p3 = New-Object Windows.Forms.FlowLayoutPanel; $p3.SetBounds(20, $y, $B - 34, 40); $p3.WrapContents = $false
+    $p3 = New-Object Windows.Forms.FlowLayoutPanel; $p3.SetBounds(20, $y, $FormBredde - 34, 40); $p3.WrapContents = $false
     foreach ($k in @('07:00', '08:00', '09:00', '10:00', '12:00', '13:00', '15:00', '17:00', '19:00', '21:00')) {
         $b = Dlg-Knap $k 52 32; $b.Tag = @{ t = [timespan]::Parse($k) }
         $b.Add_Click({ param($s, $e) $stt = $s.FindForm().Tag; $stt.tid = $stt.tid.Date + $s.Tag.t; Dlg-Opdater $stt })
@@ -781,7 +790,7 @@ function Vis-Dialog($o, [bool]$nyt) {
     $f.Controls.Add($p3); $y += 50
 
     # ---- bund ----
-    $linje = New-Object Windows.Forms.Panel; $linje.SetBounds(0, $y, $B, 1); $linje.BackColor = $script:C.kant; $f.Controls.Add($linje); $y += 14
+    $linje = New-Object Windows.Forms.Panel; $linje.SetBounds(0, $y, $FormBredde, 1); $linje.BackColor = $script:C.kant; $f.Controls.Add($linje); $y += 14
     $st.vigKnap = Dlg-Knap '❗ Vigtig' 96 36; $st.vigKnap.Location = New-Object Drawing.Point(20, $y)
     $st.vigKnap.Add_Click({ param($s, $e) $stt = $s.FindForm().Tag; $stt.vigtig = -not $stt.vigtig; Dlg-Opdater $stt })
     $f.Controls.Add($st.vigKnap)
@@ -796,12 +805,12 @@ function Vis-Dialog($o, [bool]$nyt) {
         else { $s.Tag.note.Text = ($s.Tag.note.Text + "`r`n" + $txt.Trim()).Trim() }
     })
     $f.Controls.Add($bUdklip)
-    $annuller = Dlg-Knap 'Annuller' 100 36; $annuller.Location = New-Object Drawing.Point(($B - 20 - 100 - 130), $y); $annuller.DialogResult = 'Cancel'
-    $ok = Dlg-Knap 'Gem  ⏎' 120 36; $ok.Location = New-Object Drawing.Point(($B - 20 - 120), $y); $ok.DialogResult = 'OK'
+    $annuller = Dlg-Knap 'Annuller' 100 36; $annuller.Location = New-Object Drawing.Point(($FormBredde - 20 - 100 - 130), $y); $annuller.DialogResult = 'Cancel'
+    $ok = Dlg-Knap 'Gem  ⏎' 120 36; $ok.Location = New-Object Drawing.Point(($FormBredde - 20 - 120), $y); $ok.DialogResult = 'OK'
     $ok.Font = New-Object Drawing.Font('Segoe UI Semibold', 10.5); Dlg-Marker $ok $true $script:C.cyan
     $f.Controls.Add($annuller); $f.Controls.Add($ok)
     $f.AcceptButton = $ok; $f.CancelButton = $annuller
-    $f.ClientSize = New-Object Drawing.Size($B, ($y + 52))
+    $f.ClientSize = New-Object Drawing.Size($FormBredde, ($y + 52))
 
     $st.titelFelt = $tTitel
     $f.Tag = $st
@@ -917,14 +926,14 @@ function Aabn-Element($obj) {
 }
 
 function Lav-Popup($p) {
-    $B = 440; $H = 214
+    $FormBredde = 440; $H = 214
     $f = New-Object Windows.Forms.Form
     $f.Text = $AppNavn; $f.FormBorderStyle = 'None'; $f.TopMost = $true; $f.ShowInTaskbar = $false
     $f.StartPosition = 'Manual'; $f.Font = $script:Skrift; $f.BackColor = $script:C.flade; $f.ForeColor = $script:C.tekst
-    $f.ClientSize = New-Object Drawing.Size($B, $H)
+    $f.ClientSize = New-Object Drawing.Size($FormBredde, $H)
     $f.Opacity = 0
     $omr = [Windows.Forms.Screen]::PrimaryScreen.WorkingArea
-    $f.Location = New-Object Drawing.Point(($omr.Right - $B - 16), ($omr.Bottom - $H - 16))
+    $f.Location = New-Object Drawing.Point(($omr.Right - $FormBredde - 16), ($omr.Bottom - $H - 16))
     $f.Add_HandleCreated({ param($s, $e) [HuskMigGenvej]::Runde($s.Handle) })
     $p.valgt = $false
     $f.Tag = $p
@@ -955,7 +964,7 @@ function Lav-Popup($p) {
     }
 
     $streg = New-Object Windows.Forms.Panel; $streg.SetBounds(0, 0, 5, $H); $streg.BackColor = $farve; $f.Controls.Add($streg)
-    $top = New-Object Windows.Forms.Panel; $top.SetBounds(5, 0, $B - 5, 2); $top.BackColor = $farve; $f.Controls.Add($top)
+    $top = New-Object Windows.Forms.Panel; $top.SetBounds(5, 0, $FormBredde - 5, 2); $top.BackColor = $farve; $f.Controls.Add($top)
 
     $boble = New-Object Windows.Forms.Label
     $boble.Text = $ikon; $boble.Font = New-Object Drawing.Font('Segoe UI Emoji', 20)
@@ -963,13 +972,13 @@ function Lav-Popup($p) {
     $f.Controls.Add($boble)
 
     $l1 = New-Object Windows.Forms.Label; $l1.Text = $over; $l1.Font = New-Object Drawing.Font('Segoe UI', 8.5, [Drawing.FontStyle]::Bold)
-    $l1.ForeColor = $farve; $l1.SetBounds(86, 20, $B - 130, 18); $l1.AutoEllipsis = $true; $f.Controls.Add($l1)
+    $l1.ForeColor = $farve; $l1.SetBounds(86, 20, $FormBredde - 130, 18); $l1.AutoEllipsis = $true; $f.Controls.Add($l1)
     $l2 = New-Object Windows.Forms.Label; $l2.Text = $titel; $l2.Font = New-Object Drawing.Font('Segoe UI Semibold', 12.5)
-    $l2.ForeColor = $script:C.tekst; $l2.SetBounds(86, 38, $B - 104, 46); $l2.AutoEllipsis = $true; $f.Controls.Add($l2)
-    $l3 = New-Object Windows.Forms.Label; $l3.Text = $linje2; $l3.ForeColor = $script:C.svag; $l3.SetBounds(86, 86, $B - 104, 18); $l3.AutoEllipsis = $true; $f.Controls.Add($l3)
-    $l4 = New-Object Windows.Forms.Label; $l4.Text = $linje3; $l4.ForeColor = (Farve '#b4bdd6'); $l4.SetBounds(86, 106, $B - 104, 34); $l4.AutoEllipsis = $true; $f.Controls.Add($l4)
+    $l2.ForeColor = $script:C.tekst; $l2.SetBounds(86, 38, $FormBredde - 104, 46); $l2.AutoEllipsis = $true; $f.Controls.Add($l2)
+    $l3 = New-Object Windows.Forms.Label; $l3.Text = $linje2; $l3.ForeColor = $script:C.svag; $l3.SetBounds(86, 86, $FormBredde - 104, 18); $l3.AutoEllipsis = $true; $f.Controls.Add($l3)
+    $l4 = New-Object Windows.Forms.Label; $l4.Text = $linje3; $l4.ForeColor = (Farve '#b4bdd6'); $l4.SetBounds(86, 106, $FormBredde - 104, 34); $l4.AutoEllipsis = $true; $f.Controls.Add($l4)
 
-    $luk = New-Object Windows.Forms.Label; $luk.Text = '✕'; $luk.ForeColor = $script:C.svag; $luk.SetBounds($B - 32, 10, 22, 22)
+    $luk = New-Object Windows.Forms.Label; $luk.Text = '✕'; $luk.ForeColor = $script:C.svag; $luk.SetBounds($FormBredde - 32, 10, 22, 22)
     $luk.TextAlign = 'MiddleCenter'; $luk.Cursor = [Windows.Forms.Cursors]::Hand
     $luk.Add_Click({ param($s, $e) $s.FindForm().Close() })
     $f.Controls.Add($luk)
@@ -988,7 +997,7 @@ function Lav-Popup($p) {
         $knapper += , @('OK', 'ok')
     }
     $x = 20
-    $bredde = [int](($B - 40 - 6 * ($knapper.Count - 1)) / $knapper.Count)
+    $bredde = [int](($FormBredde - 40 - 6 * ($knapper.Count - 1)) / $knapper.Count)
     foreach ($k in $knapper) {
         $b = New-Object Windows.Forms.Button
         $b.Text = $k[0]; $b.SetBounds($x, $H - 56, $bredde, 36); $b.Tag = $k[1]
@@ -1599,6 +1608,7 @@ $velkomst = "Kører ved uret. Tryk $($script:S.genvej) i Outlook for at blive p�
 if (Synk-Slaaet-Til) { $velkomst += ' Synkroniserer med din telefon.' }
 $script:BakkeIkon.ShowBalloonTip(4000, $AppNavn, $velkomst, 'Info')
 
+Skriv-Status ("Kører. Data: $DataMappe  |  genvej: " + $script:S.genvej + "  |  synk: " + $(if (Synk-Slaaet-Til) { 'til' } else { 'fra' }) + "  |  PowerShell " + $PSVersionTable.PSVersion + "  |  " + [Threading.Thread]::CurrentThread.ApartmentState)
 try {
     [Windows.Forms.Application]::Run()
 } finally {
@@ -1607,5 +1617,6 @@ try {
     $script:BakkeIkon.Visible = $false
     $script:BakkeIkon.Dispose()
     Gem-Opgaver
+    Skriv-Status 'Afsluttet'
     $script:Mutex.ReleaseMutex()
 }
