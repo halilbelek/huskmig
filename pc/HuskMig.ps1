@@ -687,16 +687,19 @@ function Vis-Dialog($o, [bool]$nyt) {
 
     # farvebånd + overskrift
     $baand = New-Object Windows.Forms.Panel; $baand.SetBounds(0, 0, $FormBredde, 4); $baand.BackColor = $script:C.cyan; $f.Controls.Add($baand)
+    $ikonL = New-Object Windows.Forms.Label
+    $ikonL.Text = $(if ($nyt) { '🔔' } else { '✏️' }); $ikonL.Font = New-Object Drawing.Font('Segoe UI Emoji', 15)
+    $ikonL.SetBounds(16, 14, 38, 34); $ikonL.TextAlign = 'MiddleCenter'; $f.Controls.Add($ikonL)
     $over = New-Object Windows.Forms.Label
-    $over.Text = $(if ($nyt) { '🔔  Ny påmindelse' } else { '✏️  Ret påmindelse' })
+    $over.Text = $(if ($nyt) { 'Ny påmindelse' } else { 'Ret påmindelse' })
     $over.Font = New-Object Drawing.Font('Segoe UI Semibold', 14); $over.ForeColor = $script:C.tekst
-    $over.SetBounds(20, 16, 400, 30); $f.Controls.Add($over)
+    $over.SetBounds(54, 16, 400, 30); $f.Controls.Add($over)
     $y = 54
 
     $info = ''
-    if ($o.type -eq 'aftale' -and $o.aftaleStart) { $info = '📅 Aftale ' + (Vis-Tid (Til-Dato $o.aftaleStart)); if ($o.fra) { $info += '   ·   ' + $o.fra } }
-    elseif ($o.fra) { $info = $(if ($o.fra -like 'Til:*') { '⏳ ' + $o.fra } else { (Ikon-For $o) + '  ' + $o.fra }) }
-    if ($o.entryId) { $info += '   ·   knyttet til Outlook' } elseif ([string]$o.link -match '^https?://') { $info += '   ·   🔗 link vedhæftet' }
+    if ($o.type -eq 'aftale' -and $o.aftaleStart) { $info = '●  Aftale ' + (Vis-Tid (Til-Dato $o.aftaleStart)); if ($o.fra) { $info += '   ·   ' + $o.fra } }
+    elseif ($o.fra) { $info = '●  ' + $o.fra }
+    if ($o.entryId) { $info += '   ·   åbnes i Outlook' } elseif ([string]$o.link -match '^https?://') { $info += '   ·   med link' }
     if ($info) {
         $li = New-Object Windows.Forms.Label; $li.Text = $info; $li.ForeColor = $script:C.violet; $li.SetBounds(20, $y, $FormBredde - 40, 20); $li.AutoEllipsis = $true
         $f.Controls.Add($li); $y += 26
@@ -708,8 +711,8 @@ function Vis-Dialog($o, [bool]$nyt) {
 
     $tNote = New-Object Windows.Forms.TextBox
     $tNote.Multiline = $true; $tNote.AcceptsReturn = $true; $tNote.ScrollBars = 'Vertical'
-    $tNote.SetBounds(20, $y, $FormBredde - 40, 54); $tNote.Text = $o.note; Moerk-Felt $tNote; $tNote.ForeColor = (Farve '#b4bdd6')
-    $f.Controls.Add($tNote); $y += 66
+    $tNote.SetBounds(20, $y, $FormBredde - 40, 42); $tNote.Text = $o.note; Moerk-Felt $tNote; $tNote.ForeColor = (Farve '#b4bdd6')
+    $f.Controls.Add($tNote); $y += 54
 
     # ---- hvornår: stort sammendrag ----
     $kort = New-Object Windows.Forms.Panel; $kort.SetBounds(20, $y, $FormBredde - 40, 62); $kort.BackColor = $script:C.flade
@@ -750,18 +753,19 @@ function Vis-Dialog($o, [bool]$nyt) {
 
     # ---- dag ----
     $ld = Ny-Label 'DAG' 20 $y 200; $ld.Font = $script:SkriftFed; $ld.ForeColor = $script:C.svag; $f.Controls.Add($ld); $y += 20
-    $p2 = New-Object Windows.Forms.FlowLayoutPanel; $p2.SetBounds(20, $y, $FormBredde - 34, 56); $p2.WrapContents = $false
-    for ($i = 0; $i -lt 8; $i++) {
+    $p2 = New-Object Windows.Forms.FlowLayoutPanel; $p2.SetBounds(20, $y, $FormBredde - 34, 58); $p2.WrapContents = $false
+    $flise = New-Object Drawing.Font('Segoe UI', 8.75)
+    for ($i = 0; $i -lt 7; $i++) {
         $d = (Get-Date).Date.AddDays($i)
         $navn = $script:DagNavn[[int]$d.DayOfWeek]
         if ($i -eq 0) { $navn = 'I dag' } elseif ($i -eq 1) { $navn = 'I morgen' }
-        $b = Dlg-Knap ($navn + "`n" + $d.ToString('d. MMM', $Dk).TrimEnd('.')) 64 50
+        $b = Dlg-Knap ($navn + "`n" + $d.ToString('d. MMM', $Dk).TrimEnd('.')) 66 52; $b.Font = $flise
         $b.Tag = @{ dato = $d }
         if ($d.DayOfWeek -eq 'Saturday' -or $d.DayOfWeek -eq 'Sunday') { $b.ForeColor = $script:C.svag }
         $b.Add_Click({ param($s, $e) $stt = $s.FindForm().Tag; $stt.tid = $s.Tag.dato.Date + $stt.tid.TimeOfDay; Dlg-Opdater $stt })
         $p2.Controls.Add($b); $st.dage += $b
     }
-    $anden = Dlg-Knap "📅`nAnden" 64 50
+    $anden = Dlg-Knap "Anden`ndato ▾" 66 52; $anden.Font = $flise; $anden.ForeColor = $script:C.svag
     $anden.Add_Click({
         param($s, $e)
         $hoved = $s.FindForm(); $stt = $hoved.Tag
@@ -777,13 +781,13 @@ function Vis-Dialog($o, [bool]$nyt) {
         [void]$k.ShowDialog($hoved); $k.Dispose()
     })
     $p2.Controls.Add($anden)
-    $f.Controls.Add($p2); $y += 60
+    $f.Controls.Add($p2); $y += 62
 
     # ---- klokkeslæt ----
     $lt = Ny-Label 'KLOKKESLÆT' 20 $y 200; $lt.Font = $script:SkriftFed; $lt.ForeColor = $script:C.svag; $f.Controls.Add($lt); $y += 20
     $p3 = New-Object Windows.Forms.FlowLayoutPanel; $p3.SetBounds(20, $y, $FormBredde - 34, 40); $p3.WrapContents = $false
     foreach ($k in @('07:00', '08:00', '09:00', '10:00', '12:00', '13:00', '15:00', '17:00', '19:00', '21:00')) {
-        $b = Dlg-Knap $k 52 32; $b.Tag = @{ t = [timespan]::Parse($k) }
+        $b = Dlg-Knap $k 52 32; $b.Font = $flise; $b.Tag = @{ t = [timespan]::Parse($k) }
         $b.Add_Click({ param($s, $e) $stt = $s.FindForm().Tag; $stt.tid = $stt.tid.Date + $s.Tag.t; Dlg-Opdater $stt })
         $p3.Controls.Add($b); $st.tider += $b
     }
@@ -791,10 +795,10 @@ function Vis-Dialog($o, [bool]$nyt) {
 
     # ---- bund ----
     $linje = New-Object Windows.Forms.Panel; $linje.SetBounds(0, $y, $FormBredde, 1); $linje.BackColor = $script:C.kant; $f.Controls.Add($linje); $y += 14
-    $st.vigKnap = Dlg-Knap '❗ Vigtig' 96 36; $st.vigKnap.Location = New-Object Drawing.Point(20, $y)
+    $st.vigKnap = Dlg-Knap '!  Vigtig' 96 36; $st.vigKnap.Location = New-Object Drawing.Point(20, $y)
     $st.vigKnap.Add_Click({ param($s, $e) $stt = $s.FindForm().Tag; $stt.vigtig = -not $stt.vigtig; Dlg-Opdater $stt })
     $f.Controls.Add($st.vigKnap)
-    $bUdklip = Dlg-Knap '📋 Indsæt' 96 36; $bUdklip.Location = New-Object Drawing.Point(122, $y)
+    $bUdklip = Dlg-Knap 'Indsæt tekst' 110 36; $bUdklip.Location = New-Object Drawing.Point(122, $y)
     $bUdklip.Tag = @{ titel = $tTitel; note = $tNote }
     $bUdklip.Add_Click({
         param($s, $e)
@@ -815,7 +819,7 @@ function Vis-Dialog($o, [bool]$nyt) {
     $st.titelFelt = $tTitel
     $f.Tag = $st
     Dlg-Opdater $st
-    $f.Add_Shown({ param($s, $e) $s.Activate(); $s.Tag.titelFelt.Focus(); $s.Tag.titelFelt.SelectAll() })
+    $f.Add_Shown({ param($s, $e) $s.Activate(); $s.Tag.titelFelt.Focus(); $s.Tag.titelFelt.SelectionStart = $s.Tag.titelFelt.Text.Length })
 
     try { $svar = $f.ShowDialog() } finally { $script:IDialog = $null }
     $gemt = $false
@@ -959,7 +963,7 @@ function Lav-Popup($p) {
         $a = $p.obj
         $ikon = '📅'
         $over = 'KALENDER   ·   om ' + [math]::Max(0, [int][math]::Ceiling(($a.start - (Get-Date)).TotalMinutes)) + ' min'
-        $titel = $a.titel; $linje2 = $a.start.ToString('HH:mm', $Dk) + ' – ' + $a.slut.ToString('HH:mm', $Dk); if ($a.sted) { $linje2 += '   ·   📍 ' + $a.sted }
+        $titel = $a.titel; $linje2 = $a.start.ToString('HH:mm', $Dk) + ' – ' + $a.slut.ToString('HH:mm', $Dk); if ($a.sted) { $linje2 += '   ·   ' + $a.sted }
         $linje3 = ''
     }
 
@@ -1527,7 +1531,7 @@ $script:BakkeIkon.Visible = $true
 
 $bm = New-Object Windows.Forms.ContextMenuStrip
 $bm.BackColor = $script:C.flade; $bm.ForeColor = $script:C.tekst; $bm.ShowImageMargin = $false
-foreach ($k in @(@('✨ Åbn Husk Mig', 'vis'), @('➕ Ny påmindelse ...', 'ny'), @('✉️ Påmind mig om det valgte i Outlook', 'outlook'), @('-', ''), @('📋 Lokal liste på pc''en', 'lokal'), @('☁ Synkroniser nu', 'synk'), @('⚙ Indstillinger (tekstfil) ...', 'indst'), @('📁 Åbn datamappen', 'mappe'), @('-', ''), @('Afslut', 'afslut'))) {
+foreach ($k in @(@('Åbn Husk Mig', 'vis'), @('Ny påmindelse ...', 'ny'), @('Påmind mig om det valgte i Outlook', 'outlook'), @('-', ''), @('Lokal liste på pc''en', 'lokal'), @('Synkroniser nu', 'synk'), @('Indstillinger (tekstfil) ...', 'indst'), @('Åbn datamappen', 'mappe'), @('-', ''), @('Afslut', 'afslut'))) {
     if ($k[0] -eq '-') { [void]$bm.Items.Add((New-Object Windows.Forms.ToolStripSeparator)); continue }
     $mi = New-Object Windows.Forms.ToolStripMenuItem($k[0]); $mi.Tag = $k[1]
     if ($k[1] -eq 'vis') { $mi.Font = $script:SkriftFed }
