@@ -103,6 +103,8 @@ section.lukket .kort,section.lukket .dag{display:none}
 .tilfoej .boks{max-width:860px;margin:0 auto;border-radius:20px;padding:8px;background:var(--flade2);border:1px solid rgba(140,160,255,.22);
   backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);box-shadow:0 10px 40px -10px rgba(34,211,238,.25)}
 .tilfoej .raekke{display:flex;gap:8px;align-items:center}
+.klip{flex:none;width:44px;height:44px;border:1px solid var(--kant);border-radius:14px;background:rgba(255,255,255,.05);font-size:19px;cursor:pointer}
+.klip:active{transform:scale(.9)}
 .tilfoej input{flex:1;min-width:0;background:transparent;border:0;outline:0;color:var(--tekst);font:inherit;font-size:16px;padding:10px 8px}
 .tilfoej input::placeholder{color:var(--svagere)}
 .send{flex:none;width:44px;height:44px;border:0;border-radius:14px;cursor:pointer;font-size:20px;color:#04111a;font-weight:800;
@@ -176,6 +178,7 @@ section.lukket .kort,section.lukket .dag{display:none}
   <div class="faner" id="faner">
     <button class="fane aktiv" data-f="alt">✨ Alt</button>
     <button class="fane" data-f="mail">✉️ Mails</button>
+    <button class="fane" data-f="besked">💬 Beskeder</button>
     <button class="fane" data-f="note">📝 Noter</button>
     <button class="fane" data-f="aftale">📅 Kalender</button>
     <button class="fane" data-f="flag">🚩 Flagede</button>
@@ -190,6 +193,7 @@ section.lukket .kort,section.lukket .dag{display:none}
   <div class="boks">
     <div class="forhaand" id="forhaand"></div>
     <div class="raekke">
+      <button class="klip" id="klipKnap" title="Indsæt en kopieret besked">📋</button>
       <input id="ny" type="text" autocomplete="off" enterkeyhint="send" placeholder="Husk mig at … (fx «ring til Jens i morgen kl 10»)">
       <button class="send" id="sendKnap" disabled title="Tilføj">↑</button>
     </div>
@@ -253,7 +257,7 @@ function kald(fn) {
     return d;
   });
   if (fn === 'ui_gem') return post({ handling: 'gem', opgave: args[1] }).then(function (d) { return d.opgave; });
-  if (fn === 'ui_ny') return post({ handling: 'ny', tekst: args[1], kilde: 'web' }).then(function (d) { return d.opgave; });
+  if (fn === 'ui_ny') return post({ handling: 'ny', tekst: args[1], kilde: 'web', link: args[3] || '' }).then(function (d) { return d.opgave; });
   return Promise.reject('ukendt');
 }
 function visLogin() { document.getElementById('login').classList.add('vis'); }
@@ -290,6 +294,9 @@ function relativ(t) {
 }
 var IKON = { mail: '✉️', aftale: '📅', note: '📝', opgave: '✅' };
 function ikonFor(o) {
+  var k = { teams: '💬', loop: '🔁', word: '📄', excel: '📊', powerpoint: '📽️', bluebeam: '📐', pdf: '📕' }[o.kilde];
+  if (k) return k;
+  if (o.type === 'besked') return '💬';
   if (o.kilde === 'siri') return '🎙️';
   if (o.kilde === 'mail') return '📨';
   if (o.type === 'mail' && /^Til:/.test(o.fra || '')) return '⏳';
@@ -305,6 +312,13 @@ function forslag() {
   l.push(['Mandag', tolkKlok(INDST.morgen, new Date(nu.getFullYear(), nu.getMonth(), nu.getDate() + diff))]);
   l.push(['Om en uge', tolkKlok(INDST.morgen, new Date(nu.getFullYear(), nu.getMonth(), nu.getDate() + 7))]);
   return l;
+}
+function linkNavn(l) {
+  if (/teams\./i.test(l)) return 'Teams';
+  if (/loop\./i.test(l)) return 'Loop';
+  if (/mail\.google/i.test(l)) return 'Åbn mail';
+  if (/sharepoint|office\.com|cloud\.microsoft/i.test(l)) return 'Åbn dokument';
+  return 'Åbn link';
 }
 function outlookLink(e, s) { return 'huskmig:aabn?e=' + encodeURIComponent(e || '') + '&s=' + encodeURIComponent(s || ''); }
 
@@ -365,7 +379,7 @@ function kort(o, farve, udf) {
     knapper = '<button class="hk" data-h="fortryd">↩ Fortryd</button><button class="hk" data-h="slet">🗑</button>';
   } else {
     knapper = '<button class="hk ok" data-h="udfoert">✓ Udført</button><button class="hk" data-h="udsaet">⏰ Udsæt</button>' +
-      (o.link ? '<a class="hk" href="' + esc(o.link) + '" target="_blank" rel="noopener">↗ Åbn mail</a>' : '') +
+      (o.link ? '<a class="hk" href="' + esc(o.link) + '" target="_blank" rel="noopener">↗ ' + linkNavn(o.link) + '</a>' : '') +
       (o.entryId && ER_WINDOWS ? '<a class="hk" href="' + outlookLink(o.entryId, o.storeId) + '">↗ Outlook</a>' : '') +
       '<button class="hk" data-h="ret">✏️</button><button class="hk" data-h="slet">🗑</button>';
   }
@@ -479,17 +493,31 @@ nyInput.addEventListener('input', function () {
   var v = nyInput.value.trim();
   sendKnap.disabled = !v;
   if (!v) { forhaand.classList.remove('vis'); return; }
-  var t = tolkTekst(v, new Date(), INDST);
-  forhaand.innerHTML = (t.vigtig ? '<span class="v">❗ vigtig</span> · ' : '') + '⏰ <b>' + esc(t.beskrivelse) + '</b>' + (t.fundet ? '' : ' <span style="opacity:.6">(standard)</span>') + ' · ' + esc(t.titel);
+  var forste = v.replace(/https?:\/\/[^\s<>"]+/g, ' ').split('⏎')[0].trim() || v;
+  var harLink = /https?:\/\//.test(v);
+  var t = tolkTekst(forste, new Date(), INDST);
+  forhaand.innerHTML = (t.vigtig ? '<span class="v">❗ vigtig</span> · ' : '') + '⏰ <b>' + esc(t.beskrivelse) + '</b>' + (t.fundet ? '' : ' <span style="opacity:.6">(standard)</span>') + ' · ' + esc(t.titel) + (harLink ? ' · 🔗' : '');
   forhaand.classList.add('vis');
 });
 nyInput.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); tilfoej(); } });
 sendKnap.onclick = tilfoej;
+document.getElementById('klipKnap').onclick = function () {
+  if (!navigator.clipboard || !navigator.clipboard.readText) { toast('Hold fingeren i feltet og vælg «Sæt ind»'); nyInput.focus(); return; }
+  navigator.clipboard.readText().then(function (t) {
+    t = (t || '').trim();
+    if (!t) { toast('Udklipsholderen er tom – kopiér en besked først'); return; }
+    nyInput.value = t.replace(/\s*\n+\s*/g, ' ⏎ ');
+    nyInput.dispatchEvent(new Event('input')); nyInput.focus();
+  }).catch(function () { toast('Tillad «Sæt ind», eller hold fingeren i feltet og vælg «Sæt ind»'); nyInput.focus(); });
+};
 function tilfoej() {
   var v = nyInput.value.trim(); if (!v) return;
+  var mLink = /(https?:\/\/[^\s<>"]+)/.exec(v), link = mLink ? mLink[1] : '';
+  if (link) { v = v.replace(link, ' ').replace(/\s+/g, ' ').trim() || ('Følg op: ' + linkNavn(link)); }
+  v = v.replace(/\s*⏎\s*/g, '\n').trim();
   nyInput.value = ''; nyInput.dispatchEvent(new Event('input'));
   sendKnap.disabled = true;
-  kald('ui_ny', NOEGLE, v, '').then(function (o) {
+  kald('ui_ny', NOEGLE, v, '', link).then(function (o) {
     data.opgaver.push(o); tegn();
     toast('✨ Husket · ' + tolkVisTid(o.tidspunkt));
     var el = document.querySelector('[data-id="' + o.id + '"]'); if (el) { el.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
