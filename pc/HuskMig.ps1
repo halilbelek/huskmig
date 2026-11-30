@@ -78,6 +78,24 @@ if ($Installer) {
     $lnk.WindowStyle      = 7
     $lnk.Description      = 'Husk Mig - påmindelser fra Outlook'
     $lnk.Save()
+    # Genveje til at starte Husk Mig: skrivebord + Start-menu (Ctrl+Alt+M)
+    $ikonFil = Join-Path $mappe 'HuskMig.ico'
+    $steder = @(
+        @{ sti = (Join-Path ([Environment]::GetFolderPath('Desktop')) 'Husk Mig.lnk'); taster = '' },
+        @{ sti = (Join-Path ([Environment]::GetFolderPath('Programs')) 'Husk Mig.lnk'); taster = 'CTRL+ALT+M' }
+    )
+    foreach ($g in $steder) {
+        try {
+            $l = $ws.CreateShortcut($g.sti)
+            $l.TargetPath = $lnk.TargetPath; $l.Arguments = $lnk.Arguments; $l.WorkingDirectory = $mappe; $l.WindowStyle = 7
+            $l.Description = 'Husk Mig - påmindelser'
+            if (Test-Path -LiteralPath $ikonFil) { $l.IconLocation = "$ikonFil,0" }
+            if ($g.taster) { $l.Hotkey = $g.taster }
+            $l.Save()
+            Write-Host "Genvej: $($g.sti)"
+        } catch { Write-Host "Kunne ikke lave genvej $($g.sti): $_" }
+    }
+    Write-Host "Start Husk Mig med ikonet på skrivebordet eller Ctrl+Alt+M."
     # huskmig:-links (knappen 'Outlook' i webappen) - kun for din bruger, kræver ikke administrator
     $rod = 'HKCU:\Software\Classes\huskmig'
     New-Item -Path "$rod\shell\open\command" -Force | Out-Null
@@ -91,6 +109,9 @@ if ($Installer) {
 }
 if ($Afinstaller) {
     if (Test-Path -LiteralPath $GenvejSti) { Remove-Item -LiteralPath $GenvejSti -Force }
+    foreach ($x in @((Join-Path ([Environment]::GetFolderPath('Desktop')) 'Husk Mig.lnk'), (Join-Path ([Environment]::GetFolderPath('Programs')) 'Husk Mig.lnk'))) {
+        if (Test-Path -LiteralPath $x) { Remove-Item -LiteralPath $x -Force }
+    }
     Remove-Item -Path 'HKCU:\Software\Classes\huskmig' -Recurse -Force -ErrorAction SilentlyContinue
     Write-Host "Genvejen i Start-mappen er fjernet. Dine data ligger stadig i $DataMappe"
     exit 0
@@ -368,7 +389,13 @@ Add-Type -AssemblyName System.Drawing
 $nyInstans = $false
 $script:Mutex = New-Object Threading.Mutex($true, 'Local\HuskMig_App', [ref]$nyInstans)
 if (-not $nyInstans) {
-    Skriv-Status 'Startede ikke: Husk Mig kører allerede'
+    # Kører allerede: åbn Husk Mig-vinduet i stedet
+    Skriv-Status 'Kører allerede - åbner Husk Mig'
+    $wu = [string]$script:S.webUrl; $kk = [string]$script:S.noegle; $au = [string]$script:S.appUrl
+    if ($au -and $kk) {
+        try { Start-Process -FilePath 'msedge.exe' -ArgumentList ('--app=' + $au + '#k=' + $kk) } catch { Start-Process ($au + '#k=' + $kk) }
+        exit 0
+    }
     [Windows.Forms.MessageBox]::Show('Husk Mig kører allerede - se ikonet nede ved uret.', $AppNavn) | Out-Null
     exit 0
 }
