@@ -191,6 +191,8 @@ function gemListe_(liste) {
 }
 
 function gemOutlook_(aftaler, flagede) {
+  // Artelia-kalender og flagede mails gemmes ikke længere i Google (kun på pc'en). Ældre data ryddes.
+  aftaler = []; flagede = [];
   var sh = hentArk_().getSheetByName('Outlook');
   sh.getRange(1, 1, 1, 3).setValues([[JSON.stringify(aftaler).substring(0, 49000), JSON.stringify(flagede).substring(0, 49000), new Date().toISOString()]]);
   return { ok: true };

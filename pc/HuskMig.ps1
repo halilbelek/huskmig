@@ -186,6 +186,7 @@ $Standard = [ordered]@{
     noegle               = ''      # nøglen fra visMitLink
     appUrl               = 'https://halilbelek.github.io/huskmig/'   # webappen på GitHub Pages
     synkSekunder         = 60
+    sendOutlookTilGoogle = $false   # Outlook-kalender og flagede mails bliver på pc'en (Artelia-data forlader ikke pc'en)
 }
 function Indlaes-Indstillinger {
     $s = [ordered]@{}
@@ -202,7 +203,7 @@ $script:S = Indlaes-Indstillinger
 # ---------------------------------------------------------------------
 #  Påmindelser (opgaver.json)
 # ---------------------------------------------------------------------
-$Felter = @('id','type','titel','note','fra','tidspunkt','vigtig','entryId','storeId','aftaleStart','link','kilde','oprettet','udfoert','udfoertTid','slettet','opdateret','notificeret','beskidt')
+$Felter = @('id','type','titel','note','fra','tidspunkt','vigtig','entryId','storeId','aftaleStart','link','kilde','oprettet','udfoert','udfoertTid','slettet','opdateret','notificeret','beskidt','lokal')
 # felter der sendes til Google (notificeret og beskidt er kun lokale)
 $SynkFelter = @('id','type','titel','note','fra','tidspunkt','vigtig','entryId','storeId','aftaleStart','link','kilde','oprettet','udfoert','udfoertTid','slettet','opdateret')
 
@@ -214,7 +215,7 @@ function Ny-Opgave {
         id = [guid]::NewGuid().ToString(); type = $type; titel = $titel; note = $note; fra = $fra
         tidspunkt = (Til-Tekst $tidspunkt); vigtig = $vigtig; entryId = $entryId; storeId = $storeId
         aftaleStart = $aftaleStart; link = ''; kilde = 'pc'; oprettet = (Til-Tekst (Get-Date)); udfoert = $false; udfoertTid = ''
-        slettet = $false; opdateret = (Utc-Nu); notificeret = $false; beskidt = $true
+        slettet = $false; opdateret = (Utc-Nu); notificeret = $false; beskidt = $true; lokal = $false
     }
 }
 function Normaliser($o) {
@@ -227,7 +228,7 @@ function Normaliser($o) {
             } else { $n.$f = $p.Value }
         }
     }
-    foreach ($b in 'vigtig', 'udfoert', 'notificeret', 'slettet', 'beskidt') { $v = $n.$b; $n.$b = ($v -eq $true -or $v -eq 'ja' -or $v -eq 'true' -or $v -eq 'True') }
+    foreach ($b in 'vigtig', 'udfoert', 'notificeret', 'slettet', 'beskidt', 'lokal') { $v = $n.$b; $n.$b = ($v -eq $true -or $v -eq 'ja' -or $v -eq 'true' -or $v -eq 'True') }
     if (-not $n.type) { $n.type = 'note' }
     return $n
 }
@@ -248,6 +249,7 @@ function Indlaes-Opgaver {
             $n = Normaliser $o
             if ($n.udfoert -and $n.udfoertTid -and (Til-Dato $n.udfoertTid) -lt $graense) { continue }
             if ($n.slettet -and -not $n.beskidt -and $n.opdateret -lt $slettetGraense) { continue }
+            if (Er-Arbejde $n) { $n.lokal = $true }
             [void]$script:Opgaver.Add($n)
         }
     }
@@ -262,6 +264,10 @@ function Find-AktivMedEntry([string]$entryId) {
     return $null
 }
 
+# Arbejdsdata (Outlook, Teams, Office, Loop ...) forlader aldrig pc'en
+$ArbejdsKilder = @('outlook', 'teams', 'loop', 'word', 'excel', 'powerpoint', 'onenote', 'bluebeam', 'pdf', 'browser', 'outlook web')
+function Er-Arbejde($o) { return ([string]$o.entryId -ne '') -or ($ArbejdsKilder -contains ([string]$o.kilde).ToLower()) }
+
 # Kaldes ved enhver ændring: tidsstempel + markér til synk
 function Aendret($o) { $o.opdateret = Utc-Nu; $o.beskidt = $true }
 function Aktiv($o) { return (-not $o.udfoert -and -not $o.slettet) }
@@ -275,6 +281,7 @@ function Flet-Ind($liste) {
         $n.beskidt = $false
         $lok = $null
         foreach ($o in $script:Opgaver) { if ($o.id -eq $n.id) { $lok = $o; break } }
+        if ($lok -ne $null -and $lok.lokal) { continue }          # arbejdspåmindelser styres kun her på pc'en
         if ($lok -eq $null) { $n.notificeret = $false; [void]$script:Opgaver.Add($n); $antal++; continue }
         if ([string]$n.opdateret -ge [string]$lok.opdateret) {
             $nyTid = ($n.tidspunkt -ne $lok.tidspunkt)
@@ -662,7 +669,7 @@ function Opdater-FraOutlook {
     $script:Aftaler = Hent-Aftaler
     $script:Flagede = Hent-FlagedeMails
     Opdater-Liste
-    if ((Synk-Slaaet-Til) -and (Hent-Outlook) -and -not $script:Synk.koe.Contains('outlook')) { $script:Synk.koe.Enqueue('outlook') }
+    if ($script:S.sendOutlookTilGoogle -eq $true -and (Synk-Slaaet-Til) -and (Hent-Outlook) -and -not $script:Synk.koe.Contains('outlook')) { $script:Synk.koe.Enqueue('outlook') }
 }
 
 # ---------------------------------------------------------------------
@@ -734,6 +741,7 @@ function Vis-Dialog($o, [bool]$nyt) {
     if ($o.type -eq 'aftale' -and $o.aftaleStart) { $info = '●  Aftale ' + (Vis-Tid (Til-Dato $o.aftaleStart)); if ($o.fra) { $info += '   ·   ' + $o.fra } }
     elseif ($o.fra) { $info = '●  ' + $o.fra }
     if ($o.entryId) { $info += '   ·   åbnes i Outlook' } elseif ([string]$o.link -match '^https?://') { $info += '   ·   med link' }
+    if (Er-Arbejde $o) { $info += '   ·   kun på denne pc' }
     if ($info) {
         $li = New-Object Windows.Forms.Label; $li.Text = $info; $li.ForeColor = $script:C.violet; $li.SetBounds(20, $y, $FormBredde - 40, 20); $li.AutoEllipsis = $true
         $f.Controls.Add($li); $y += 26
@@ -881,6 +889,7 @@ function Ny-FraData($d) {
     if ($d.ContainsKey('note') -and $d.note) { $o.note = $d.note }
     if ($d.ContainsKey('link') -and $d.link) { $o.link = [string]$d.link }
     if ($d.ContainsKey('kilde') -and $d.kilde) { $o.kilde = [string]$d.kilde } elseif ($d.entryId) { $o.kilde = 'outlook' }
+    $o.lokal = (Er-Arbejde $o)
     if (Vis-Dialog $o $true) { [void]$script:Opgaver.Add($o); Gem-Opgaver; Opdater-Alt; Start-Synk }
 }
 function Ny-Note {
@@ -1455,7 +1464,7 @@ function Start-Synk {
 }
 
 function Send-Synk {
-    $beskidte = @($script:Opgaver | Where-Object { $_.beskidt })
+    $beskidte = @($script:Opgaver | Where-Object { $_.beskidt -and -not $_.lokal -and -not (Er-Arbejde $_) })
     $script:Synk.sendt = @{}
     foreach ($o in $beskidte) { $script:Synk.sendt[$o.id] = $o.opdateret }
     $liste = @($beskidte | ForEach-Object { $_ | Select-Object $SynkFelter })
@@ -1521,7 +1530,7 @@ function Synk-Pump {
     if (-not (Synk-Slaaet-Til)) { $script:Synk.koe.Clear(); return }
     if ($script:Synk.koe.Count -gt 0) {
         $hvad = $script:Synk.koe.Dequeue()
-        try { if ($hvad -eq 'synk') { Send-Synk } elseif ($hvad -eq 'outlook') { Send-Outlook } } catch { Skriv-Log "Synk-start: $_" }
+        try { if ($hvad -eq 'synk') { Send-Synk } elseif ($hvad -eq 'outlook' -and $script:S.sendOutlookTilGoogle -eq $true) { Send-Outlook } } catch { Skriv-Log "Synk-start: $_" }
     }
 }
 
@@ -1608,7 +1617,7 @@ $script:BakkeIkon.Visible = $true
 
 $bm = New-Object Windows.Forms.ContextMenuStrip
 $bm.BackColor = $script:C.flade; $bm.ForeColor = $script:C.tekst; $bm.ShowImageMargin = $false
-foreach ($k in @(@('Åbn Husk Mig', 'vis'), @('Ny påmindelse ...', 'ny'), @('Påmind mig om det valgte i Outlook', 'outlook'), @('-', ''), @('Lokal liste på pc''en', 'lokal'), @('Synkroniser nu', 'synk'), @('Indstillinger (tekstfil) ...', 'indst'), @('Åbn datamappen', 'mappe'), @('-', ''), @('Afslut', 'afslut'))) {
+foreach ($k in @(@('Åbn Husk Mig (alle påmindelser)', 'lokal'), @('Ny påmindelse ...', 'ny'), @('Påmind mig om det valgte i Outlook', 'outlook'), @('-', ''), @('Åbn webappen (som på telefonen)', 'vis'), @('Synkroniser nu', 'synk'), @('Indstillinger (tekstfil) ...', 'indst'), @('Åbn datamappen', 'mappe'), @('-', ''), @('Afslut', 'afslut'))) {
     if ($k[0] -eq '-') { [void]$bm.Items.Add((New-Object Windows.Forms.ToolStripSeparator)); continue }
     $mi = New-Object Windows.Forms.ToolStripMenuItem($k[0]); $mi.Tag = $k[1]
     if ($k[1] -eq 'vis') { $mi.Font = $script:SkriftFed }
@@ -1630,7 +1639,7 @@ foreach ($k in @(@('Åbn Husk Mig', 'vis'), @('Ny påmindelse ...', 'ny'), @('P�
     [void]$bm.Items.Add($mi)
 }
 $script:BakkeIkon.ContextMenuStrip = $bm
-$script:BakkeIkon.Add_MouseClick({ param($s, $e) if ($e.Button -eq 'Left') { Aabn-Webapp } })
+$script:BakkeIkon.Add_MouseClick({ param($s, $e) if ($e.Button -eq 'Left') { Vis-Hovedvindue } })
 
 Byg-Hovedvindue
 
